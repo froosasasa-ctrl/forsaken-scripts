@@ -1,0 +1,2719 @@
+local Library do
+    local Workspace = game:GetService("Workspace")
+    local UserInputService = game:GetService("UserInputService")
+    local Players = game:GetService("Players")
+    local HttpService = game:GetService("HttpService")
+    local RunService = game:GetService("RunService")
+    local CoreGui = cloneref and cloneref(game:GetService("CoreGui")) or game:GetService("CoreGui")
+    local TweenService = game:GetService("TweenService")
+    local Lighting = game:GetService("Lighting")
+
+    local gethui = gethui or function()
+        return CoreGui
+    end
+
+    local LocalPlayer = Players.LocalPlayer
+    local Camera = Workspace.CurrentCamera
+    local Mouse = LocalPlayer:GetMouse()
+
+    local FromRGB = Color3.fromRGB
+    local FromHSV = Color3.fromHSV
+    local FromHex = Color3.fromHex
+    local RGBSequence = ColorSequence.new
+    local RGBSequenceKeypoint = ColorSequenceKeypoint.new
+    local NumSequence = NumberSequence.new
+    local NumSequenceKeypoint = NumberSequenceKeypoint.new
+    local UDim2New = UDim2.new
+    local UDimNew = UDim.new
+    local UDim2FromOffset = UDim2.fromOffset
+    local Vector2New = Vector2.new
+    local Vector3New = Vector3.new
+    local MathClamp = math.clamp
+    local MathFloor = math.floor
+    local MathAbs = math.abs
+    local MathSin = math.sin
+    local TableInsert = table.insert
+    local TableFind = table.find
+    local TableRemove = table.remove
+    local TableConcat = table.concat
+    local TableClone = table.clone
+    local TableUnpack = table.unpack
+    local StringFormat = string.format
+    local StringFind = string.find
+    local StringGSub = string.gsub
+    local StringLower = string.lower
+    local StringLen = string.len
+    local InstanceNew = Instance.new
+    local RectNew = Rect.new
+    local IsMobile = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+
+    Library = {
+        Theme = {}, ToClean = {}, MenuKeybind = tostring(Enum.KeyCode.RightShift),
+        Flags = {}, Tween = {Time = 0.35, Style = Enum.EasingStyle.Quart, Direction = Enum.EasingDirection.Out},
+        FadeSpeed = 0.25, Folders = {Directory = "LostFrame", Configs = "LostFrame/Configs", Assets = "LostFrame/Assets"},
+        Pages = {}, Sections = {}, Connections = {}, Threads = {}, ThemeMap = {}, ThemeItems = {},
+        OpenFrames = {}, SetFlags = {}, UnnamedConnections = 0, UnnamedFlags = 0,
+        Holder = nil, NotifHolder = nil, UnusedHolder = nil, Font = nil,
+        MainGradient = {}, SidebarGradient = {}, LogoGradient = {}
+    }
+    Library.__index = Library
+    Library.Sections.__index = Library.Sections
+    Library.Pages.__index = Library.Pages
+
+    local Themes = {
+        ["Preset"] = {
+            ["AccentGradient"] = FromRGB(99, 102, 241),
+            ["Background 2"] = FromRGB(238, 238, 242),
+            ["Background"] = FromRGB(248, 248, 252),
+            ["Text"] = FromRGB(28, 28, 32),
+            ["Outline"] = FromRGB(218, 218, 224),
+            ["Section Top"] = FromRGB(243, 243, 248),
+            ["Section Background"] = FromRGB(252, 252, 255),
+            ["Section Background 2"] = FromRGB(240, 240, 246),
+            ["Accent"] = FromRGB(79, 70, 229),
+            ["Element"] = FromRGB(232, 232, 238)
+        }
+    }
+    Library.Theme = TableClone(Themes["Preset"])
+
+    for Index, Value in Library.Folders do
+        if not isfolder(Value) then
+            makefolder(Value)
+        end
+    end
+
+    local Tween = {} do
+        Tween.__index = Tween
+        Tween.Create = function(self, Item, Info, Goal, IsRawItem)
+            Item = IsRawItem and Item or Item.Instance
+            Info = Info or TweenInfo.new(Library.Tween.Time, Library.Tween.Style, Library.Tween.Direction)
+            local NewTween = {Tween = TweenService:Create(Item, Info, Goal), Info = Info, Goal = Goal, Item = Item}
+            NewTween.Tween:Play()
+            setmetatable(NewTween, Tween)
+            return NewTween
+        end
+        Tween.GetProperty = function(self, Item)
+            Item = Item or self.Item
+            if Item:IsA("Frame") then return {"BackgroundTransparency"}
+            elseif Item:IsA("TextLabel") or Item:IsA("TextButton") then return {"TextTransparency", "BackgroundTransparency"}
+            elseif Item:IsA("ImageLabel") or Item:IsA("ImageButton") then return {"BackgroundTransparency", "ImageTransparency"}
+            elseif Item:IsA("ScrollingFrame") then return {"BackgroundTransparency", "ScrollBarImageTransparency"}
+            elseif Item:IsA("TextBox") then return {"TextTransparency", "BackgroundTransparency"}
+            elseif Item:IsA("UIStroke") then return {"Transparency"} end
+            return nil
+        end
+        Tween.FadeItem = function(self, Item, Property, Visibility, Speed)
+            local Item = Item or self.Item
+            local OldTransparency = Item[Property]
+            Item[Property] = Visibility and 1 or OldTransparency
+            local NewTween = Tween:Create(Item, TweenInfo.new(Speed or Library.Tween.Time, Library.Tween.Style, Library.Tween.Direction), {[Property] = Visibility and OldTransparency or 1}, true)
+            Library:Connect(NewTween.Tween.Completed, function()
+                if not Visibility then
+                    task.wait()
+                    Item[Property] = OldTransparency
+                end
+            end)
+            return NewTween
+        end
+        Tween.Get = function(self)
+            if not self.Tween then return nil end
+            return self.Tween, self.Info, self.Goal
+        end
+        Tween.Pause = function(self) if self.Tween then self.Tween:Pause() end end
+        Tween.Play = function(self) if self.Tween then self.Tween:Play() end end
+        Tween.Clean = function(self) if self.Tween then Tween:Pause(); self = nil end end
+    end
+
+    local Instances = {} do
+        Instances.__index = Instances
+        Instances.Create = function(self, Class, Properties)
+            local NewItem = {Instance = InstanceNew(Class), Properties = Properties, Class = Class}
+            setmetatable(NewItem, Instances)
+            for Property, Value in NewItem.Properties do
+                NewItem.Instance[Property] = Value
+            end
+            return NewItem
+        end
+        Instances.FadeItem = function(self, Visibility, Speed)
+            local Item = self.Instance
+            if Visibility == true then
+                Item.Visible = true
+            end
+            local Descendants = Item:GetDescendants()
+            TableInsert(Descendants, Item)
+            local NewTween
+            for Index, Value in Descendants do
+                local TransparencyProperty = Tween:GetProperty(Value)
+                if not TransparencyProperty then continue end
+                if type(TransparencyProperty) == "table" then
+                    for _, Property in TransparencyProperty do
+                        NewTween = Tween:FadeItem(Value, Property, not Visibility, Speed)
+                    end
+                else
+                    NewTween = Tween:FadeItem(Value, TransparencyProperty, not Visibility, Speed)
+                end
+            end
+            return NewTween
+        end
+        Instances.AddToTheme = function(self, Properties)
+            if self.Instance then
+                Library:AddToTheme(self, Properties)
+            end
+        end
+        Instances.ChangeItemTheme = function(self, Properties)
+            if self.Instance then
+                Library:ChangeItemTheme(self, Properties)
+            end
+        end
+        Instances.Connect = function(self, Event, Callback, Name)
+            if not self.Instance or not self.Instance[Event] then return nil end
+            if IsMobile then
+                if Event == "MouseButton1Down" or Event == "MouseButton1Click" then Event = "TouchTap"
+                elseif Event == "MouseButton2Down" or Event == "MouseButton2Click" then Event = "TouchLongPress" end
+            end
+            return Library:Connect(self.Instance[Event], Callback, Name)
+        end
+        Instances.Tween = function(self, Info, Goal)
+            if self.Instance then
+                return Tween:Create(self, Info, Goal)
+            end
+            return nil
+        end
+        Instances.Disconnect = function(self, Name)
+            if self.Instance then
+                return Library:Disconnect(Name)
+            end
+            return nil
+        end
+        Instances.Clean = function(self)
+            if self.Instance then
+                self.Instance:Destroy()
+                self = nil
+            end
+        end
+        Instances.MakeDraggable = function(self)
+            if not self.Instance then return end
+            local Gui = self.Instance
+            local Dragging, DragStart, StartPosition
+            local Set = function(Input)
+                local DragDelta = Input.Position - DragStart
+                self:Tween(TweenInfo.new(0.05, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    Position = UDim2New(StartPosition.X.Scale, StartPosition.X.Offset + DragDelta.X, StartPosition.Y.Scale, StartPosition.Y.Offset + DragDelta.Y)
+                })
+            end
+            local InputChanged
+            self:Connect("InputBegan", function(Input)
+                if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                    Dragging = true
+                    DragStart = Input.Position
+                    StartPosition = Gui.Position
+                    if InputChanged then return end
+                    InputChanged = Input.Changed:Connect(function()
+                        if Input.UserInputState == Enum.UserInputState.End then
+                            Dragging = false
+                            if InputChanged then
+                                InputChanged:Disconnect()
+                                InputChanged = nil
+                            end
+                        end
+                    end)
+                end
+            end)
+            Library:Connect(UserInputService.InputChanged, function(Input)
+                if (Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch) and Dragging then
+                    Set(Input)
+                end
+            end)
+        end
+        Instances.OnHover = function(self, Function)
+            if self.Instance then
+                return Library:Connect(self.Instance.MouseEnter, Function)
+            end
+            return nil
+        end
+        Instances.OnHoverLeave = function(self, Function)
+            if self.Instance then
+                return Library:Connect(self.Instance.MouseLeave, Function)
+            end
+            return nil
+        end
+    end
+
+    do
+        local SemiBold = Font.new("rbxassetid://12187365364", Enum.FontWeight.SemiBold, Enum.FontStyle.Normal)
+        local Regular = Font.new("rbxassetid://12187365364", Enum.FontWeight.Regular, Enum.FontStyle.Normal)
+        local Light = Font.new("rbxassetid://12187365364", Enum.FontWeight.Light, Enum.FontStyle.Normal)
+        Library.Fonts = {["SemiBold"] = SemiBold, ["Regular"] = Regular, ["Light"] = Light}
+        Library.Font = SemiBold
+    end
+
+    Library.Holder = Instances:Create("ScreenGui", {Parent = gethui(), Name = "\0", ZIndexBehavior = Enum.ZIndexBehavior.Global, DisplayOrder = 2, ResetOnSpawn = false})
+    Library.UnusedHolder = Instances:Create("ScreenGui", {Parent = gethui(), Name = "\0", ZIndexBehavior = Enum.ZIndexBehavior.Global, Enabled = false, ResetOnSpawn = false})
+    Library.NotifHolder = Instances:Create("Frame", {Parent = Library.Holder.Instance, Name = "\0", BackgroundTransparency = 1, Size = UDim2New(0, 0, 1, 0), BorderColor3 = FromRGB(0, 0, 0), BorderSizePixel = 0, AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = FromRGB(255, 255, 255)})
+    Instances:Create("UIListLayout", {Parent = Library.NotifHolder.Instance, Name = "\0", Padding = UDimNew(0, 12), SortOrder = Enum.SortOrder.LayoutOrder})
+    Instances:Create("UIPadding", {Parent = Library.NotifHolder.Instance, Name = "\0", PaddingTop = UDimNew(0, 12), PaddingBottom = UDimNew(0, 12), PaddingRight = UDimNew(0, 12), PaddingLeft = UDimNew(0, 12)})
+
+    Library.Unload = function(self)
+        for _, Value in self.Connections do
+            Value.Connection:Disconnect()
+        end
+        for _, Value in self.Threads do
+            coroutine.close(Value)
+        end
+        if self.Holder then
+            self.Holder:Clean()
+        end
+        if self.UnusedHolder then
+            self.UnusedHolder:Clean()
+        end
+        if self.WatermarkFrame then
+            self.WatermarkFrame.Instance:Destroy()
+            self.WatermarkFrame = nil
+        end
+        for _, Object in pairs(self.ToClean) do
+            if Object and Object.Parent then
+                Object:Destroy()
+            end
+        end
+        Library = nil
+        getgenv().Library = nil
+    end
+    Library.Round = function(self, Number, Float)
+        local M = 1 / (Float or 1)
+        return MathFloor(Number * M) / M
+    end
+    Library.Thread = function(self, Function)
+        local T = coroutine.create(Function)
+        coroutine.wrap(function()
+            coroutine.resume(T)
+        end)()
+        TableInsert(self.Threads, T)
+        return T
+    end
+    Library.SafeCall = function(self, Function, ...)
+        local A = {...}
+        local S, R = pcall(Function, TableUnpack(A))
+        if not S then
+            warn(R)
+            return false
+        end
+        return S
+    end
+    Library.Connect = function(self, Event, Callback, Name)
+        Name = Name or StringFormat("conn_%s_%s", self.UnnamedConnections + 1, HttpService:GenerateGUID(false))
+        local NC = {Event = Event, Callback = Callback, Name = Name, Connection = nil}
+        Library:Thread(function()
+            NC.Connection = Event:Connect(Callback)
+        end)
+        TableInsert(self.Connections, NC)
+        return NC
+    end
+    Library.Disconnect = function(self, Name)
+        for _, C in self.Connections do
+            if C.Name == Name then
+                C.Connection:Disconnect()
+                break
+            end
+        end
+    end
+    Library.NextFlag = function(self)
+        return StringFormat("flag_%s_%s", self.UnnamedFlags + 1, HttpService:GenerateGUID(false))
+    end
+    Library.AddToTheme = function(self, Item, Properties)
+        Item = Item.Instance or Item
+        local TD = {Item = Item, Properties = Properties}
+        for P, V in TD.Properties do
+            if type(V) == "string" then
+                Item[P] = self.Theme[V]
+            else
+                Item[P] = V()
+            end
+        end
+        TableInsert(self.ThemeItems, TD)
+        self.ThemeMap[Item] = TD
+    end
+    Library.GetConfig = function(self)
+        local C = {}
+        Library:SafeCall(function()
+            for I, V in Library.Flags do
+                if type(V) == "table" and V.Key then
+                    C[I] = {Key = tostring(V.Key), Mode = V.Mode}
+                elseif type(V) == "table" and V.Color then
+                    C[I] = {Color = "#" .. V.HexValue, Alpha = V.Alpha}
+                else
+                    C[I] = V
+                end
+            end
+        end)
+        return HttpService:JSONEncode(C)
+    end
+    Library.LoadConfig = function(self, Config)
+        local D = HttpService:JSONDecode(Config)
+        Library:SafeCall(function()
+            for I, V in D do
+                local F = Library.SetFlags[I]
+                if F then
+                    if type(V) == "table" and V.Key then
+                        F(V)
+                    elseif type(V) == "table" and V.Color then
+                        F(V.Color, V.Alpha)
+                    else
+                        F(V)
+                    end
+                end
+            end
+        end)
+        return true
+    end
+    Library.DeleteConfig = function(self, Config)
+        if isfile(Library.Folders.Configs .. "/" .. Config) then
+            delfile(Library.Folders.Configs .. "/" .. Config)
+        end
+    end
+    Library.RefreshConfigsList = function(self, Element)
+        if not Element or not Element.Refresh then return end
+        local List = {}
+        if isfolder(Library.Folders.Configs) then
+            for _, FilePath in listfiles(Library.Folders.Configs) do
+                local FileName = FilePath:match("[^/^\\]+$")
+                if FileName then
+                    TableInsert(List, FileName)
+                end
+            end
+        end
+        Element:Refresh(List)
+    end
+    Library.ChangeItemTheme = function(self, Item, Properties)
+        Item = Item.Instance or Item
+        if not self.ThemeMap[Item] then return end
+        self.ThemeMap[Item].Properties = Properties
+        self.ThemeMap[Item] = self.ThemeMap[Item]
+    end
+    Library.ChangeTheme = function(self, Theme, Color)
+        self.Theme[Theme] = Color
+        for _, Item in self.ThemeItems do
+            for P, V in Item.Properties do
+                if type(V) == "string" and V == Theme then
+                    Item.Item[P] = Color
+                elseif type(V) == "function" then
+                    Item.Item[P] = V()
+                end
+            end
+        end
+    end
+    Library.IsMouseOverFrame = function(self, Frame)
+        Frame = Frame.Instance
+        local M = UserInputService:GetMouseLocation()
+        return M.X >= Frame.AbsolutePosition.X and M.X <= Frame.AbsolutePosition.X + Frame.AbsoluteSize.X and M.Y >= Frame.AbsolutePosition.Y and M.Y <= Frame.AbsolutePosition.Y + Frame.AbsoluteSize.Y
+    end
+    Library.Lerp = function(self, S, F, T) return S + (F - S) * T end
+    Library.CompareVectors = function(self, A, B) return (A.X < B.X) or (A.Y < B.Y) end
+    Library.IsClipped = function(self, Object, Column)
+        local P = Column
+        local BT = P.AbsolutePosition
+        local BB = BT + P.AbsoluteSize
+        local T = Object.AbsolutePosition
+        local B = T + Object.AbsoluteSize
+        return Library:CompareVectors(T, BT) or Library:CompareVectors(BB, B)
+    end
+    Library.UpdateText = function(self)
+        for _, V in self.UnusedHolder.Instance:GetDescendants() do
+            if V:IsA("TextLabel") or V:IsA("TextButton") or V:IsA("TextBox") then
+                V.FontFace = Library.Font
+            end
+        end
+        for _, V in self.Holder.Instance:GetDescendants() do
+            if V:IsA("TextLabel") or V:IsA("TextButton") or V:IsA("TextBox") then
+                V.FontFace = Library.Font
+            end
+        end
+    end
+    Library.EscapePattern = function(self, String)
+        local ShouldEscape = false
+        if string.match(String, "[%(%)%.%%%+%-%*%?%[%]%^%$]") then
+            ShouldEscape = true
+        end
+        if ShouldEscape then
+            return StringGSub(String, "[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%1")
+        end
+        return String
+    end
+
+    Library.Notification = function(self, Data)
+        local Items = {} do
+            Items["Notification"] = Instances:Create("Frame", {Parent = Library.NotifHolder.Instance, Name = "\0", BackgroundTransparency = 0.05, BorderColor3 = FromRGB(0, 0, 0), BorderSizePixel = 0, AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = FromRGB(248, 248, 252)})
+            Items["Title"] = Instances:Create("TextLabel", {Parent = Items["Notification"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(28, 28, 32), BorderColor3 = FromRGB(0, 0, 0), Text = Data.Title, BackgroundTransparency = 1, Size = UDim2New(0, 0, 0, 15), BorderSizePixel = 0, AutomaticSize = Enum.AutomaticSize.XY, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Instances:Create("UIPadding", {Parent = Items["Notification"].Instance, Name = "\0", PaddingTop = UDimNew(0, 8), PaddingBottom = UDimNew(0, 8), PaddingRight = UDimNew(0, 8), PaddingLeft = UDimNew(0, 8)})
+            Instances:Create("UICorner", {Parent = Items["Notification"].Instance, Name = "\0", CornerRadius = UDimNew(0, 8)})
+            Instances:Create("UIStroke", {Parent = Items["Notification"].Instance, Name = "\0", Color = FromRGB(218, 218, 224), Thickness = 1, Transparency = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border})
+            Items["Description"] = Instances:Create("TextLabel", {Parent = Items["Notification"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(140, 140, 150), TextTransparency = 0.3, Text = Data.Description, Size = UDim2New(0, 0, 0, 15), BorderSizePixel = 0, BackgroundTransparency = 1, Position = UDim2New(0, 0, 0, 20), BorderColor3 = FromRGB(0, 0, 0), AutomaticSize = Enum.AutomaticSize.XY, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["Accent"] = Instances:Create("Frame", {Parent = Items["Notification"].Instance, Name = "\0", Position = UDim2New(0, 0, 0, Items["Description"].Instance.AbsoluteSize.Y + Items["Title"].Instance.AbsoluteSize.Y + 12), BorderColor3 = FromRGB(0, 0, 0), Size = UDim2New(0, 0, 0, 6), BorderSizePixel = 0, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Instances:Create("UICorner", {Parent = Items["Accent"].Instance, Name = "\0", CornerRadius = UDimNew(1, 0)})
+            Instances:Create("UIGradient", {Parent = Items["Accent"].Instance, Name = "\0", Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(79, 70, 229)), RGBSequenceKeypoint(1, FromRGB(99, 102, 241))}}):AddToTheme({Color = function() return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)} end})
+        end
+        local Size = Items["Notification"].Instance.AbsoluteSize
+        Items["Notification"].Instance.Size = UDim2New(0, 0, 0, 0)
+        for _, Value in Items do
+            if Value.Instance:IsA("Frame") then
+                Value.Instance.BackgroundTransparency = 1
+            elseif Value.Instance:IsA("TextLabel") then
+                Value.Instance.TextTransparency = 1
+            end
+        end
+        task.wait(0.1)
+        Items["Notification"].Instance.AutomaticSize = Enum.AutomaticSize.Y
+        Library:Thread(function()
+            for _, Value in Items do
+                if Value.Instance:IsA("Frame") then
+                    Value:Tween(TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {BackgroundTransparency = 0.05})
+                elseif Value.Instance:IsA("TextLabel") then
+                    Value:Tween(TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {TextTransparency = 0})
+                end
+            end
+            Items["Notification"]:Tween(TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Size = UDim2New(0, Size.X, 0, Size.Y)})
+            Items["Accent"]:Tween(TweenInfo.new(Data.Duration, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut), {Size = UDim2New(1, 0, 0, 6)})
+            task.delay(Data.Duration + 0.15, function()
+                for _, Value in Items do
+                    if Value.Instance:IsA("Frame") then
+                        Value:Tween(nil, {BackgroundTransparency = 1})
+                    elseif Value.Instance:IsA("TextLabel") then
+                        Value:Tween(nil, {TextTransparency = 1})
+                    end
+                end
+                Items["Notification"]:Tween(TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Size = UDim2New(0, 0, 0, 0)})
+                task.wait(0.4)
+                Items["Notification"]:Clean()
+            end)
+        end)
+    end
+
+    Library.KeybindList = function(self, Title)
+        local KeybindList = {}
+        Library.KeyList = KeybindList
+        local Items = {} do
+            Items["KeybindsList"] = Instances:Create("Frame", {Parent = Library.Holder.Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), AnchorPoint = Vector2New(0, 0.5), BackgroundTransparency = 0.05, Position = UDim2New(0, 20, 0.5, 20), Size = UDim2New(0, 100, 0, 30), BorderSizePixel = 0, AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = FromRGB(248, 248, 252), Visible = false})
+            Items["KeybindsList"]:MakeDraggable()
+            Instances:Create("UICorner", {Parent = Items["KeybindsList"].Instance, Name = "\0", CornerRadius = UDimNew(0, 10)})
+            Instances:Create("UIStroke", {Parent = Items["KeybindsList"].Instance, Name = "\0", Color = FromRGB(218, 218, 224), Thickness = 1, Transparency = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border})
+            Items["Top"] = Instances:Create("Frame", {Parent = Items["KeybindsList"].Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), Size = UDim2New(1, 12, 0, 40), BorderSizePixel = 0, BackgroundColor3 = FromRGB(243, 243, 248)})
+            Items["Title"] = Instances:Create("TextLabel", {Parent = Items["Top"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(28, 28, 32), BorderColor3 = FromRGB(0, 0, 0), Text = Title, AutomaticSize = Enum.AutomaticSize.X, AnchorPoint = Vector2New(0, 0.5), Size = UDim2New(0, 0, 0, 15), BackgroundTransparency = 1, Position = UDim2New(0, 15, 0.5, -1), BorderSizePixel = 0, ZIndex = 2, TextSize = 15, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Instances:Create("UICorner", {Parent = Items["Top"].Instance, Name = "\0", CornerRadius = UDimNew(0, 10)})
+            Items["Content"] = Instances:Create("Frame", {Parent = Items["KeybindsList"].Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), BackgroundTransparency = 1, Position = UDim2New(0, 0, 0, 40), Size = UDim2New(1, 12, 0, 0), BorderSizePixel = 0, AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Instances:Create("UIListLayout", {Parent = Items["Content"].Instance, Name = "\0", Padding = UDimNew(0, 4), SortOrder = Enum.SortOrder.LayoutOrder})
+            Instances:Create("UIPadding", {Parent = Items["Content"].Instance, Name = "\0", PaddingTop = UDimNew(0, 8), PaddingBottom = UDimNew(0, 8), PaddingRight = UDimNew(0, 8), PaddingLeft = UDimNew(0, 8)})
+            Instances:Create("UIPadding", {Parent = Items["KeybindsList"].Instance, Name = "\0", PaddingRight = UDimNew(0, 12)})
+        end
+        function KeybindList:SetVisibility(Bool)
+            Items["KeybindsList"].Instance.Visible = Bool
+        end
+        function KeybindList:Add(Name, Key)
+            local NewKey = Instances:Create("TextButton", {Parent = Items["Content"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(0, 0, 0), BorderColor3 = FromRGB(0, 0, 0), Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2New(1, 0, 0, 20), BorderSizePixel = 0, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+            local NewKeyAccent = Instances:Create("Frame", {Parent = NewKey.Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), AnchorPoint = Vector2New(0, 0.5), BackgroundTransparency = 1, Position = UDim2New(0, 0, 0.5, 0), Size = UDim2New(0, 6, 0, 6), BorderSizePixel = 0, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Instances:Create("UIGradient", {Parent = NewKeyAccent.Instance, Name = "\0", Rotation = -115, Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(79, 70, 229)), RGBSequenceKeypoint(1, FromRGB(99, 102, 241))}}):AddToTheme({Color = function() return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)} end})
+            Instances:Create("UICorner", {Parent = NewKeyAccent.Instance, Name = "\0"})
+            local NewKeyText = Instances:Create("TextLabel", {Parent = NewKey.Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(140, 140, 150), TextTransparency = 0.3, Text = Name .. " [" .. Key .. "]", Size = UDim2New(0, 0, 0, 15), AnchorPoint = Vector2New(0, 0.5), BorderSizePixel = 0, BackgroundTransparency = 1, Position = UDim2New(0, 0, 0.5, 0), BorderColor3 = FromRGB(0, 0, 0), AutomaticSize = Enum.AutomaticSize.X, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+            function NewKey:Set(Name, Key)
+                NewKeyText.Instance.Text = Name .. " [" .. Key .. "]"
+            end
+            function NewKey:SetStatus(Bool)
+                if Bool then
+                    NewKeyText:Tween(nil, {Position = UDim2New(0, 15, 0.5, 0), TextTransparency = 0})
+                    NewKeyAccent:Tween(nil, {BackgroundTransparency = 0})
+                else
+                    NewKeyText:Tween(nil, {Position = UDim2New(0, 0, 0.5, 0), TextTransparency = 0.3})
+                    NewKeyAccent:Tween(nil, {BackgroundTransparency = 1})
+                end
+            end
+            return NewKey
+        end
+        return KeybindList
+    end
+
+    Library.Window = function(self, Data)
+        Data = Data or {}
+        local Window = {Name = Data.Name or "Window", SubName = Data.SubName or "Universal", Logo = Data.Logo or "12020959262762131", Pages = {}, Items = {}, IsOpen = false}
+        local Items = {} do
+            Items["MainFrame"] = Instances:Create("Frame", {Parent = Library.Holder.Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), AnchorPoint = Vector2New(0.5, 0.5), BackgroundTransparency = 0, Position = UDim2New(0.5, 0, 0.5, 0), Size = UDim2New(0, 677, 0, 644), ZIndex = 2, BorderSizePixel = 0, BackgroundColor3 = FromRGB(248, 248, 252)})
+            Instances:Create("UICorner", {Parent = Items["MainFrame"].Instance, Name = "\0", CornerRadius = UDimNew(0, 16)})
+            Instances:Create("UIStroke", {Parent = Items["MainFrame"].Instance, Name = "\0", Color = FromRGB(218, 218, 224), Thickness = 1, Transparency = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border})
+            if IsMobile then
+                Instances:Create("UIScale", {Parent = Items["MainFrame"].Instance, Name = "\0", Scale = 0.7})
+            end
+            
+            Items["LeftTabs"] = Instances:Create("Frame", {Parent = Items["MainFrame"].Instance, Name = "\0", Visible = true, BorderColor3 = FromRGB(0, 0, 0), AnchorPoint = Vector2New(0, 0), BackgroundTransparency = 0, Position = UDim2New(0, 0, 0, 0), Size = UDim2New(0, 225, 1, 0), ZIndex = 3, BorderSizePixel = 0, BackgroundColor3 = FromRGB(238, 238, 242)})
+            Instances:Create("UICorner", {Parent = Items["LeftTabs"].Instance, Name = "\0", CornerRadius = UDimNew(0, 16)})
+            
+            local Gui = Items["MainFrame"].Instance
+            local Dragging, DragStart, StartPosition
+            local Set = function(Input)
+                local DragDelta = Input.Position - DragStart
+                Items["MainFrame"]:Tween(TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2New(StartPosition.X.Scale, StartPosition.X.Offset + DragDelta.X, StartPosition.Y.Scale, StartPosition.Y.Offset + DragDelta.Y)})
+            end
+            Items["MainFrame"]:Connect("InputBegan", function(Input)
+                if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                    Dragging = true
+                    DragStart = Input.Position
+                    StartPosition = Gui.Position
+                    Input.Changed:Connect(function()
+                        if Input.UserInputState == Enum.UserInputState.End then
+                            Dragging = false
+                        end
+                    end)
+                end
+            end)
+            Library:Connect(UserInputService.InputChanged, function(Input)
+                if (Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch) and Dragging then
+                    Set(Input)
+                end
+            end)
+
+            if IsMobile then
+                Library.MobileButton = Instances:Create("ImageButton", {Parent = Library.Holder.Instance, Name = "\0", BackgroundTransparency = 0.1, BorderSizePixel = 0, Position = UDim2New(0, 20, 0, 20), Size = UDim2New(0, 54, 0, 54), ZIndex = 200, BackgroundColor3 = FromRGB(248, 248, 252), Image = "", AutoButtonColor = false, Visible = true})
+                Instances:Create("UICorner", {Parent = Library.MobileButton.Instance, CornerRadius = UDimNew(0, 16)})
+                Instances:Create("UIStroke", {Parent = Library.MobileButton.Instance, Name = "\0", Color = FromRGB(79, 70, 229), Thickness = 2, Transparency = 0.3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border})
+                local MBLogo = Instances:Create("ImageLabel", {Parent = Library.MobileButton.Instance, Name = "\0", BackgroundTransparency = 1, AnchorPoint = Vector2New(0.5, 0.5), Position = UDim2New(0.5, 0, 0.5, 0), Size = UDim2New(0, 28, 0, 28), Image = "rbxassetid://" .. Window.Logo, BorderSizePixel = 0, ZIndex = 201})
+                Instances:Create("UIGradient", {Parent = MBLogo.Instance, Name = "\0", Rotation = -115, Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(79, 70, 229)), RGBSequenceKeypoint(1, FromRGB(99, 102, 241))}})
+                local PulseCircle = Instances:Create("Frame", {Parent = Library.MobileButton.Instance, Name = "\0", BackgroundTransparency = 0.5, AnchorPoint = Vector2New(0.5, 0.5), Position = UDim2New(0.5, 0, 0.5, 0), Size = UDim2New(1, 0, 1, 0), BorderSizePixel = 0, BackgroundColor3 = FromRGB(99, 102, 241), ZIndex = 199})
+                Instances:Create("UICorner", {Parent = PulseCircle.Instance, CornerRadius = UDimNew(0, 16)})
+                Library:Thread(function()
+                    while Library.MobileButton do
+                        PulseCircle:Tween(TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Size = UDim2New(1.8, 0, 1.8, 0), BackgroundTransparency = 1})
+                        task.wait(0.2)
+                        PulseCircle.Instance.Size = UDim2New(1, 0, 1, 0)
+                        PulseCircle.Instance.BackgroundTransparency = 0.5
+                    end
+                end)
+                local MDragging, MDragStart, MStartPosition
+                Library.MobileButton:Connect("InputBegan", function(Input)
+                    if Input.UserInputType == Enum.UserInputType.Touch or Input.UserInputType == Enum.UserInputType.MouseButton1 then
+                        MDragging = true
+                        MDragStart = Input.Position
+                        MStartPosition = Library.MobileButton.Instance.Position
+                        Input.Changed:Connect(function()
+                            if Input.UserInputState == Enum.UserInputState.End then
+                                MDragging = false
+                            end
+                        end)
+                    end
+                end)
+                Library:Connect(UserInputService.InputChanged, function(Input)
+                    if (Input.UserInputType == Enum.UserInputType.Touch or Input.UserInputType == Enum.UserInputType.MouseMovement) and MDragging then
+                        local D = Input.Position - MDragStart
+                        Library.MobileButton:Tween(TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2New(MStartPosition.X.Scale, MStartPosition.X.Offset + D.X, MStartPosition.Y.Scale, MStartPosition.Y.Offset + D.Y)})
+                    end
+                end)
+                Library.MobileButton:Connect("MouseButton1Down", function()
+                    MBLogo:Tween(TweenInfo.new(0.1), {Size = UDim2New(0, 24, 0, 24)})
+                end)
+                Library.MobileButton:Connect("MouseButton1Up", function()
+                    MBLogo:Tween(TweenInfo.new(0.15, Enum.EasingStyle.Back), {Size = UDim2New(0, 28, 0, 28)})
+                end)
+                Library.MobileButton:Connect("Activated", function()
+                    Window:SetOpen(not Window.IsOpen)
+                end)
+            end
+
+            Instances:Create("UIListLayout", {Parent = Items["LeftTabs"].Instance, Name = "\0", Padding = UDimNew(0, 12), SortOrder = Enum.SortOrder.LayoutOrder})
+            Instances:Create("UIPadding", {Parent = Items["LeftTabs"].Instance, Name = "\0", PaddingTop = UDimNew(0, 15), PaddingBottom = UDimNew(0, 15), PaddingRight = UDimNew(0, 12), PaddingLeft = UDimNew(0, 12)})
+            Items["Logo"] = Instances:Create("ImageLabel", {Parent = Items["MainFrame"].Instance, Name = "\0", ImageColor3 = FromRGB(255, 255, 255), ScaleType = Enum.ScaleType.Fit, BorderColor3 = FromRGB(0, 0, 0), Size = UDim2New(0, 35, 0, 35), Image = "rbxassetid://" .. Window.Logo, BackgroundTransparency = 1, Position = UDim2New(0, 12, 0, 12), ZIndex = 4, BorderSizePixel = 0, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Instances:Create("UIGradient", {Parent = Items["Logo"].Instance, Name = "\0", Enabled = true, Rotation = -115, Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(79, 70, 229)), RGBSequenceKeypoint(1, FromRGB(99, 102, 241))}})
+            Items["Title"] = Instances:Create("TextLabel", {Parent = Items["MainFrame"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(28, 28, 32), BorderColor3 = FromRGB(0, 0, 0), Text = Window.Name, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2New(0, 0, 0, 15), BackgroundTransparency = 1, Position = UDim2New(0, 52, 0, 13), ZIndex = 4, BorderSizePixel = 0, TextSize = 16, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["SubTitle"] = Instances:Create("TextLabel", {Parent = Items["MainFrame"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(140, 140, 150), TextTransparency = 0.4, Text = Window.SubName, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2New(0, 0, 0, 15), BorderSizePixel = 0, BackgroundTransparency = 1, Position = UDim2New(0, 52, 0, 30), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 4, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["Content"] = Instances:Create("Frame", {Parent = Items["MainFrame"].Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), BackgroundTransparency = 1, Position = UDim2New(0, 225, 0, 55), Size = UDim2New(1, -225, 1, -55), ZIndex = 2, BorderSizePixel = 0, BackgroundColor3 = FromRGB(248, 248, 252)})
+            Items["CloseButton"] = Instances:Create("TextButton", {Parent = Items["MainFrame"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(0, 0, 0), BorderColor3 = FromRGB(0, 0, 0), Text = "", AutoButtonColor = false, AnchorPoint = Vector2New(1, 0), BorderSizePixel = 0, BackgroundTransparency = 0, Position = UDim2New(1, -14, 0, 11), Size = UDim2New(0, 32, 0, 32), ZIndex = 4, TextSize = 14, BackgroundColor3 = FromRGB(232, 232, 238)})
+            Instances:Create("UICorner", {Parent = Items["CloseButton"].Instance, Name = "\0", CornerRadius = UDimNew(0, 8)})
+            local CloseIcon = Instances:Create("ImageLabel", {Parent = Items["CloseButton"].Instance, Name = "\0", ImageColor3 = FromRGB(140, 140, 150), BorderColor3 = FromRGB(0, 0, 0), Size = UDim2New(0, 12, 0, 12), AnchorPoint = Vector2New(0.5, 0.5), Image = "rbxassetid://130510492706892", BackgroundTransparency = 1, Position = UDim2New(0.5, 0, 0.5, 0), ZIndex = 5, BorderSizePixel = 0, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["CloseButton"]:OnHover(function()
+                Items["CloseButton"]:Tween(nil, {BackgroundColor3 = FromRGB(79, 70, 229)})
+                CloseIcon:Tween(nil, {ImageColor3 = FromRGB(255, 255, 255)})
+            end)
+            Items["CloseButton"]:OnHoverLeave(function()
+                Items["CloseButton"]:Tween(nil, {BackgroundColor3 = FromRGB(232, 232, 238)})
+                CloseIcon:Tween(nil, {ImageColor3 = FromRGB(140, 140, 150)})
+            end)
+            Items["CloseButton"]:Connect("MouseButton1Down", function()
+                Library:Unload()
+            end)
+            Window.Items = Items
+        end
+
+        local Debounce = false
+        function Window:SetOpen(Bool)
+            if Debounce then return end
+            Window.IsOpen = Bool
+            Debounce = true
+            if Window.IsOpen then
+                Items["MainFrame"].Instance.Visible = true
+            end
+            local Descendants = Items["MainFrame"].Instance:GetDescendants()
+            TableInsert(Descendants, Items["MainFrame"].Instance)
+            local NewTween
+            for _, Value in Descendants do
+                local TransparencyProperty = Tween:GetProperty(Value)
+                if not TransparencyProperty then continue end
+                if type(TransparencyProperty) == "table" then
+                    for _, Property in TransparencyProperty do
+                        NewTween = Tween:FadeItem(Value, Property, Bool, Library.FadeSpeed)
+                    end
+                else
+                    NewTween = Tween:FadeItem(Value, TransparencyProperty, Bool, Library.FadeSpeed)
+                end
+            end
+            NewTween.Tween.Completed:Connect(function()
+                Debounce = false
+                Items["MainFrame"].Instance.Visible = Window.IsOpen
+            end)
+        end
+
+        function Window:Init()
+            for _, Value in Window.Pages do
+                if Value.Active then
+                    for _, Value2 in Value.Sections do
+                        task.spawn(function()
+                            Value2:TweenElements(true)
+                        end)
+                    end
+                end
+            end
+        end
+
+        Library:Connect(UserInputService.InputBegan, function(Input)
+            if tostring(Input.KeyCode) == Library.MenuKeybind then
+                Window:SetOpen(not Window.IsOpen)
+            end
+        end)
+
+        Items["MainFrame"].Instance.AnchorPoint = Vector2New(0.5, 0.5)
+        Items["MainFrame"].Instance.Position = UDim2New(0.5, 0, 0.5, 0)
+        task.wait()
+        Window:SetOpen(true)
+        return setmetatable(Window, Library)
+    end
+
+    Library.Category = function(self, Name)
+        Instances:Create("TextLabel", {Parent = self.Items["LeftTabs"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(140, 140, 150), TextTransparency = 0.4, Text = Name, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2New(1, 0, 0, 15), BorderSizePixel = 0, BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, BorderColor3 = FromRGB(0, 0, 0), ZIndex = 4, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+    end
+
+    Library.Page = function(self, Data)
+        Data = Data or {}
+        local Page = {Window = self, Name = Data.Name or "Page", Icon = Data.Icon or "Default", Columns = 2, Items = {}, ColumnsData = {}, Sections = {}, Active = false}
+        local Items = {} do
+            Items["Inactive"] = Instances:Create("TextButton", {Parent = Page.Window.Items["LeftTabs"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(0, 0, 0), BorderColor3 = FromRGB(0, 0, 0), Text = "", AutoButtonColor = false, BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2New(1, 0, 0, 40), ZIndex = 4, TextSize = 14, BackgroundColor3 = FromRGB(79, 70, 229)})
+            Instances:Create("UICorner", {Parent = Items["Inactive"].Instance, Name = "\0", CornerRadius = UDimNew(0, 8)})
+            Instances:Create("UIGradient", {Parent = Items["Inactive"].Instance, Name = "\0", Transparency = NumSequence{NumSequenceKeypoint(0, 0.41874998807907104), NumSequenceKeypoint(0.445, 0.78125), NumSequenceKeypoint(0.751, 0.9375), NumSequenceKeypoint(1, 1)}})
+            
+            Items["IconBackground"] = Instances:Create("Frame", {Parent = Items["Inactive"].Instance, Name = "\0", BackgroundColor3 = FromRGB(232, 232, 238), BackgroundTransparency = 1, Size = UDim2New(0, 28, 0, 28), AnchorPoint = Vector2New(0, 0.5), Position = UDim2New(0, 10, 0.5, 0), ZIndex = 5, BorderSizePixel = 0})
+            Instances:Create("UICorner", {Parent = Items["IconBackground"].Instance, Name = "\0", CornerRadius = UDimNew(1, 0)})
+            
+            Items["IconHolder"] = Instances:Create("Frame", {Parent = Items["IconBackground"].Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), Size = UDim2New(0, 16, 0, 16), AnchorPoint = Vector2New(0.5, 0.5), BackgroundTransparency = 1, Position = UDim2New(0.5, 0, 0.5, 0), ZIndex = 6, BorderSizePixel = 0})
+            Instances:Create("UIGradient", {Parent = Items["IconHolder"].Instance, Name = "\0", Rotation = -115}):AddToTheme({Color = function() return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)} end})
+            
+            local function DrawIcon(IconType, Parent)
+                local function p(x, y, w, h, r, col)
+                    local f = Instance.new("Frame")
+                    f.Size = UDim2.new(0, w, 0, h)
+                    f.Position = UDim2.new(0, x, 0, y)
+                    f.BackgroundColor3 = col or Color3.fromRGB(255, 255, 255)
+                    f.BorderSizePixel = 0
+                    f.Parent = Parent
+                    if r then
+                        local c = Instance.new("UICorner")
+                        c.CornerRadius = UDim.new(1, 0)
+                        c.Parent = f
+                    end
+                    return f
+                end
+                local bgCol = FromRGB(232, 232, 238)
+                if IconType == "Automation" then
+                    p(4, 4, 8, 8, true)
+                    p(6, 0, 3, 3, true)
+                    p(6, 13, 3, 3, true)
+                    p(0, 6, 3, 3, true)
+                    p(13, 6, 3, 3, true)
+                    p(6, 6, 4, 4, true, bgCol)
+                elseif IconType == "Features" then
+                    local d = p(4, 4, 8, 8, true)
+                    d.Rotation = 45
+                    p(6, 6, 4, 4, true, bgCol)
+                elseif IconType == "Visuals" then
+                    p(2, 2, 12, 12, true)
+                    p(5, 5, 6, 6, true, bgCol)
+                    p(6, 6, 4, 4, true)
+                elseif IconType == "Movement" then
+                    p(6, 3, 4, 10, true)
+                    local l1 = p(2, 4, 6, 3, true)
+                    l1.Rotation = 45
+                    local l2 = p(8, 4, 6, 3, true)
+                    l2.Rotation = -45
+                elseif IconType == "Misc" then
+                    p(3, 4, 10, 2, true)
+                    p(3, 7, 10, 2, true)
+                    p(3, 10, 10, 2, true)
+                elseif IconType == "Player" then
+                    p(5, 2, 6, 6, true)
+                    p(3, 8, 10, 6, true)
+                elseif IconType == "Settings" then
+                    p(4, 4, 8, 8, true)
+                    p(7, 0, 2, 4, true)
+                    p(7, 12, 2, 4, true)
+                    p(0, 7, 4, 2, true)
+                    p(12, 7, 4, 2, true)
+                    p(6, 6, 4, 4, true, bgCol)
+                end
+            end
+            DrawIcon(Page.Icon, Items["IconHolder"].Instance)
+            
+            Items["Text"] = Instances:Create("TextLabel", {Parent = Items["Inactive"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(28, 28, 32), BorderColor3 = FromRGB(0, 0, 0), Text = Page.Name, AutomaticSize = Enum.AutomaticSize.X, AnchorPoint = Vector2New(0, 0.5), Size = UDim2New(0, 0, 0, 15), BackgroundTransparency = 1, Position = UDim2New(0, 48, 0.5, 0), BorderSizePixel = 0, ZIndex = 5, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["Page"] = Instances:Create("Frame", {Parent = Library.UnusedHolder.Instance, Name = "\0", Visible = false, BackgroundTransparency = 1, Size = UDim2New(1, 0, 1, 0), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 2, Position = UDim2New(0, 0, 0, 60), BorderSizePixel = 0, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Instances:Create("UIListLayout", {Parent = Items["Page"].Instance, Name = "\0", FillDirection = Enum.FillDirection.Horizontal, HorizontalFlex = Enum.UIFlexAlignment.Fill, Padding = UDimNew(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, VerticalFlex = Enum.UIFlexAlignment.Fill})
+            Instances:Create("UIPadding", {Parent = Items["Page"].Instance, Name = "\0", PaddingTop = UDimNew(0, 10), PaddingBottom = UDimNew(0, 10), PaddingRight = UDimNew(0, 10), PaddingLeft = UDimNew(0, 10)})
+            for Index = 1, Page.Columns do
+                local NewColumn = Instances:Create("ScrollingFrame", {Parent = Items["Page"].Instance, Name = "\0", ScrollBarImageColor3 = FromRGB(0, 0, 0), Active = true, AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 0, BorderColor3 = FromRGB(0, 0, 0), BackgroundTransparency = 1, Size = UDim2New(0, 100, 0, 100), BackgroundColor3 = FromRGB(255, 255, 255), ZIndex = 2, BorderSizePixel = 0, CanvasSize = UDim2New(0, 0, 0, 0)})
+                Instances:Create("UIListLayout", {Parent = NewColumn.Instance, Name = "\0", Padding = UDimNew(0, 5), SortOrder = Enum.SortOrder.LayoutOrder})
+                Page.ColumnsData[Index] = NewColumn
+            end
+            Page.Items = Items
+        end
+        local Debounce = false
+        function Page:Turn(Bool)
+            if Debounce then return end
+            Page.Active = Bool
+            Debounce = true
+            Items["Page"].Instance.Visible = Bool
+            Items["Page"].Instance.Parent = Bool and Page.Window.Items["Content"].Instance or Library.UnusedHolder.Instance
+            if Page.Active then
+                Items["Inactive"]:Tween(nil, {BackgroundTransparency = 0})
+                Items["IconBackground"]:Tween(nil, {BackgroundTransparency = 0})
+                Items["Page"]:Tween(TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0, 0)})
+                for _, Value in Page.Sections do
+                    task.spawn(function()
+                        Value:TweenElements(true)
+                    end)
+                end
+            else
+                Items["Inactive"]:Tween(nil, {BackgroundTransparency = 1})
+                Items["IconBackground"]:Tween(nil, {BackgroundTransparency = 1})
+                Items["Page"]:Tween(TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = UDim2New(0, 0, 0, 60)})
+            end
+            local AllInstances = Items["Page"].Instance:GetDescendants()
+            TableInsert(AllInstances, Items["Page"].Instance)
+            local NewTween
+            for _, Value in AllInstances do
+                local TransparencyProperty = Tween:GetProperty(Value)
+                if not TransparencyProperty then continue end
+                if type(TransparencyProperty) == "table" then
+                    for _, Property in TransparencyProperty do
+                        NewTween = Tween:FadeItem(Value, Property, Bool, Library.FadeSpeed)
+                    end
+                else
+                    NewTween = Tween:FadeItem(Value, TransparencyProperty, Bool, Library.FadeSpeed)
+                end
+            end
+            Library:Connect(NewTween.Tween.Completed, function()
+                Debounce = false
+                if not Page.Active then
+                    for _, Value in Page.Sections do
+                        task.spawn(function()
+                            Value:TweenElements(false, true)
+                        end)
+                    end
+                end
+            end)
+        end
+        Items["Inactive"]:Connect("MouseButton1Down", function()
+            for _, Value in Page.Window.Pages do
+                if Value == Page and Page.Active then return end
+                Value:Turn(Value == Page)
+            end
+        end)
+        if #Page.Window.Pages == 0 then
+            Page:Turn(true)
+        end
+        TableInsert(Page.Window.Pages, Page)
+        return setmetatable(Page, Library.Pages)
+    end
+
+    Library.Pages.Section = function(self, Data)
+        Data = Data or {}
+        local Section = {Window = self.Window, Page = self, Name = Data.Name or "Section", Description = Data.Description or "", Icon = Data.Icon or "123944728972740", Side = Data.Side or 1, Items = {}, IsActive = true, Elements = {}}
+        local Items = {} do
+            Items["Section"] = Instances:Create("Frame", {Parent = Section.Page.ColumnsData[Section.Side].Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), BackgroundTransparency = 0, ClipsDescendants = true, BorderSizePixel = 0, Size = UDim2New(1, 0, 0, 45), ZIndex = 2, AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = FromRGB(252, 252, 255)})
+            Instances:Create("UICorner", {Parent = Items["Section"].Instance, Name = "\0", CornerRadius = UDimNew(0, 12)})
+            Instances:Create("UIStroke", {Parent = Items["Section"].Instance, Name = "\0", Color = FromRGB(218, 218, 224), Thickness = 1, Transparency = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border})
+            Items["Top"] = Instances:Create("Frame", {Parent = Items["Section"].Instance, Name = "\0", BackgroundTransparency = 1, Size = UDim2New(1, 0, 0, 55), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 2, BorderSizePixel = 0, BackgroundColor3 = FromRGB(243, 243, 248)})
+            Items["TopBackground"] = Instances:Create("Frame", {Parent = Items["Top"].Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), BackgroundTransparency = 1, Position = UDim2New(0, 1, 0, 1), Size = UDim2New(1, -2, 1, -2), ZIndex = 2, BorderSizePixel = 0, BackgroundColor3 = FromRGB(243, 243, 248)})
+            Items["Icon"] = Instances:Create("ImageLabel", {Parent = Items["TopBackground"].Instance, Name = "\0", ImageColor3 = FromRGB(255, 255, 255), BorderColor3 = FromRGB(0, 0, 0), Size = UDim2New(0, 21, 0, 20), AnchorPoint = Vector2New(0, 0.5), Image = "rbxassetid://" .. Section.Icon, BackgroundTransparency = 1, Position = UDim2New(0, 15, 0.5, 0), ZIndex = 2, BorderSizePixel = 0, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Instances:Create("UIGradient", {Parent = Items["Icon"].Instance, Name = "\0", Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(79, 70, 229)), RGBSequenceKeypoint(1, FromRGB(99, 102, 241))}}):AddToTheme({Color = function() return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)} end})
+            Items["Description"] = Instances:Create("TextLabel", {Parent = Items["TopBackground"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(140, 140, 150), BorderColor3 = FromRGB(0, 0, 0), Text = Section.Description, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2New(0, 0, 0, 15), BackgroundTransparency = 1, Position = UDim2New(0, 50, 0, 28), BorderSizePixel = 0, TextTransparency = 0.4, ZIndex = 2, TextSize = 15, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Instances:Create("UICorner", {Parent = Items["TopBackground"].Instance, Name = "\0", CornerRadius = UDimNew(0, 12)})
+            Items["Title"] = Instances:Create("TextLabel", {Parent = Items["TopBackground"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(28, 28, 32), BorderColor3 = FromRGB(0, 0, 0), Text = Section.Name, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2New(0, 0, 0, 15), BackgroundTransparency = 1, Position = (Section.Description == "") and UDim2New(0, 50, 0, 19) or UDim2New(0, 50, 0, 10), BorderSizePixel = 0, ZIndex = 2, TextSize = 15, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["Background"] = Instances:Create("Frame", {Parent = Items["Section"].Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), BackgroundTransparency = 1, Position = UDim2New(0, 1, 0, 55), Size = UDim2New(1, -2, 1, -56), ZIndex = 2, BorderSizePixel = 0, BackgroundColor3 = FromRGB(252, 252, 255)})
+            Items["Content"] = Instances:Create("Frame", {Parent = Items["Background"].Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), BackgroundTransparency = 1, Position = UDim2New(0, 12, 0, 15), Size = UDim2New(1, -24, 0, 0), BorderSizePixel = 0, AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Instances:Create("UIListLayout", {Parent = Items["Content"].Instance, Name = "\0", Padding = UDimNew(0, 5), SortOrder = Enum.SortOrder.LayoutOrder})
+            Instances:Create("UIPadding", {Parent = Items["Content"].Instance, Name = "\0", PaddingBottom = UDimNew(0, 10)})
+            Section.Items = Items
+        end
+        function Section:TweenElements(Bool, Debounce)
+            for _, Value in Section.Elements do
+                Value:RefreshPosition(Bool)
+                if not Debounce then
+                    task.wait(0.03)
+                end
+            end
+        end
+        Section.Page.Sections[Section.Name] = Section
+        return setmetatable(Section, Library.Sections)
+    end
+
+    Library.Sections.Toggle = function(self, Data)
+        Data = Data or {}
+        local Toggle = {Window = self.Window, Page = self.Page, Section = self, Name = Data.Name or "Toggle", Flag = Data.Flag or Library:NextFlag(), Default = Data.Default or false, Callback = Data.Callback or function() end, Value = false}
+        local Items = {} do
+            Items["Toggle"] = Instances:Create("TextButton", {Parent = Toggle.Section.Items["Content"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(0, 0, 0), BorderColor3 = FromRGB(0, 0, 0), Text = "", AutoButtonColor = false, BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2New(1, 0, 0, 38), ZIndex = 2, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["Indicator"] = Instances:Create("Frame", {Parent = Items["Toggle"].Instance, Name = "\0", Size = UDim2New(0, 36, 0, 20), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 2, BorderSizePixel = 0, BackgroundColor3 = FromRGB(200, 200, 210), Position = UDim2.new(1, -50, 0.5, -10)})
+            Instances:Create("UICorner", {Parent = Items["Indicator"].Instance, Name = "\0", CornerRadius = UDimNew(0, 10)})
+            Items["Knob"] = Instances:Create("Frame", {Parent = Items["Indicator"].Instance, Name = "\0", Size = UDim2New(0, 16, 0, 16), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 3, BorderSizePixel = 0, BackgroundColor3 = FromRGB(255, 255, 255), Position = UDim2.new(0, 2, 0.5, -8)})
+            Instances:Create("UICorner", {Parent = Items["Knob"].Instance, Name = "\0", CornerRadius = UDimNew(0, 8)})
+            Items["Text"] = Instances:Create("TextLabel", {Parent = Items["Toggle"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(28, 28, 32), TextTransparency = 0, Text = Toggle.Name, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2New(0, 0, 0, 15), Position = UDim2New(0, 14, 0.5, -7), BorderSizePixel = 0, BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, BorderColor3 = FromRGB(0, 0, 0), ZIndex = 2, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+        end
+        function Toggle:Get() return Toggle.Value end
+        function Toggle:RefreshPosition(Bool) end
+        function Toggle:Set(Value)
+            Toggle.Value = Value
+            Library.Flags[Toggle.Flag] = Value
+            if Toggle.Value then
+                Items["Indicator"]:Tween(TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {BackgroundColor3 = FromRGB(79, 70, 229)})
+                Items["Knob"]:Tween(TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(1, -18, 0.5, -8)})
+            else
+                Items["Indicator"]:Tween(TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {BackgroundColor3 = FromRGB(200, 200, 210)})
+                Items["Knob"]:Tween(TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(0, 2, 0.5, -8)})
+            end
+            if Toggle.Callback then
+                Library:SafeCall(Toggle.Callback, Toggle.Value)
+            end
+        end
+        Items["Toggle"]:Connect("InputBegan", function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                Toggle:Set(not Toggle.Value)
+            end
+        end)
+        Toggle:Set(Toggle.Default)
+        Library.SetFlags[Toggle.Flag] = function(Value) Toggle:Set(Value) end
+        Toggle.Section.Elements[#Toggle.Section.Elements + 1] = Toggle
+
+        function Toggle:Keybind(kData)
+            local key = kData.Default or Enum.KeyCode.Unknown
+            local klEntry
+            if Library.KeyList and key ~= Enum.KeyCode.Unknown then
+                klEntry = Library.KeyList:Add(Toggle.Name, key.Name)
+            end
+            Library:Connect(UserInputService.InputBegan, function(input)
+                if input.KeyCode == key then
+                    Toggle:Set(not Toggle.Value)
+                    if klEntry then klEntry:SetStatus(Toggle.Value) end
+                end
+            end)
+        end
+        return Toggle
+    end
+
+    Library.Sections.Button = function(self, Data)
+        Data = Data or {}
+        local Button = {Window = self.Window, Page = self.Page, Section = self, Name = Data.Name or "Button", Callback = Data.Callback or function() end}
+        local Items = {} do
+            Items["Button"] = Instances:Create("TextButton", {Parent = Button.Section.Items["Content"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(28, 28, 32), BorderColor3 = FromRGB(0, 0, 0), Text = Button.Name, AutoButtonColor = false, BorderSizePixel = 0, Size = UDim2New(1, 0, 0, 36), ZIndex = 2, TextSize = 14, BackgroundColor3 = FromRGB(232, 232, 238)})
+            Instances:Create("UICorner", {Parent = Items["Button"].Instance, Name = "\0", CornerRadius = UDimNew(0, 8)})
+            Items["Button"]:OnHover(function()
+                Items["Button"]:Tween(nil, {BackgroundColor3 = FromRGB(79, 70, 229), TextColor3 = FromRGB(255, 255, 255)})
+            end)
+            Items["Button"]:OnHoverLeave(function()
+                Items["Button"]:Tween(nil, {BackgroundColor3 = FromRGB(232, 232, 238), TextColor3 = FromRGB(28, 28, 32)})
+            end)
+        end
+        function Button:Press()
+            Library:SafeCall(Button.Callback)
+        end
+        Items["Button"]:Connect("MouseButton1Down", function()
+            Button:Press()
+        end)
+        return Button
+    end
+
+    Library.Sections.Slider = function(self, Data)
+        Data = Data or {}
+        local Slider = {Window = self.Window, Page = self.Page, Section = self, Name = Data.Name or "Slider", Flag = Data.Flag or Library:NextFlag(), Min = Data.Min or 0, Default = Data.Default or 0, Max = Data.Max or 100, Suffix = Data.Suffix or "", Decimals = Data.Decimals or 1, Callback = Data.Callback or function() end, Value = 0, Sliding = false}
+        local Items = {} do
+            Items["Slider"] = Instances:Create("Frame", {Parent = Slider.Section.Items["Content"].Instance, Name = "\0", BackgroundTransparency = 1, Size = UDim2New(1, 0, 0, 50), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 2, BorderSizePixel = 0, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["Text"] = Instances:Create("TextLabel", {Parent = Items["Slider"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(28, 28, 32), TextTransparency = 0, Text = Slider.Name, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2New(0, 0, 0, 15), BackgroundTransparency = 1, BorderSizePixel = 0, BorderColor3 = FromRGB(0, 0, 0), ZIndex = 2, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255), Position = UDim2.new(0, 0, 0, 4)})
+            Items["Value"] = Instances:Create("TextLabel", {Parent = Items["Slider"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(79, 70, 229), TextTransparency = 0, Text = "0", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2New(0, 0, 0, 15), AnchorPoint = Vector2New(1, 0), BorderSizePixel = 0, BackgroundTransparency = 1, Position = UDim2New(1, 0, 0, 4), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 2, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["Track"] = Instances:Create("Frame", {Parent = Items["Slider"].Instance, Name = "\0", BorderColor3 = FromRGB(0, 0, 0), Size = UDim2New(1, 0, 0, 6), Position = UDim2.new(0, 0, 0, 30), ZIndex = 2, BorderSizePixel = 0, BackgroundColor3 = FromRGB(218, 218, 224)})
+            Instances:Create("UICorner", {Parent = Items["Track"].Instance, Name = "\0", CornerRadius = UDimNew(0, 3)})
+            Items["Fill"] = Instances:Create("Frame", {Parent = Items["Track"].Instance, Name = "\0", Size = UDim2New(0.5, 0, 1, 0), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 3, BorderSizePixel = 0, BackgroundColor3 = FromRGB(79, 70, 229)})
+            Instances:Create("UICorner", {Parent = Items["Fill"].Instance, Name = "\0", CornerRadius = UDimNew(0, 3)})
+            Instances:Create("UIGradient", {Parent = Items["Fill"].Instance, Name = "\0", Rotation = -115, Color = RGBSequence{RGBSequenceKeypoint(0, FromRGB(79, 70, 229)), RGBSequenceKeypoint(1, FromRGB(99, 102, 241))}}):AddToTheme({Color = function() return RGBSequence{RGBSequenceKeypoint(0, Library.Theme.Accent), RGBSequenceKeypoint(1, Library.Theme.AccentGradient)} end})
+            Items["Knob"] = Instances:Create("Frame", {Parent = Items["Fill"].Instance, Name = "\0", Size = UDim2New(0, 14, 0, 14), AnchorPoint = Vector2New(0.5, 0.5), Position = UDim2.new(1, 0, 0.5, 0), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 4, BorderSizePixel = 0, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Instances:Create("UICorner", {Parent = Items["Knob"].Instance, Name = "\0", CornerRadius = UDimNew(0, 7)})
+        end
+        function Slider:Get() return Slider.Value end
+        function Slider:RefreshPosition(Bool) end
+        function Slider:Set(Value)
+            Value = math.clamp(Value, Slider.Min, Slider.Max)
+            local step = Slider.Decimals
+            Value = math.floor(Value / step + 0.5) * step
+            Slider.Value = Value
+            Library.Flags[Slider.Flag] = Value
+            local pct = (Value - Slider.Min) / (Slider.Max - Slider.Min)
+            Items["Fill"]:Tween(TweenInfo.new(0.15, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = UDim2New(pct, 0, 1, 0)})
+            Items["Value"].Instance.Text = tostring(Value) .. (Slider.Suffix or "")
+            if Slider.Callback then
+                Library:SafeCall(Slider.Callback, Value)
+            end
+        end
+        Items["Track"]:Connect("InputBegan", function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                Slider.Sliding = true
+                local pct = (Input.Position.X - Items["Track"].Instance.AbsolutePosition.X) / Items["Track"].Instance.AbsoluteSize.X
+                Slider:Set(Slider.Min + (Slider.Max - Slider.Min) * pct)
+            end
+        end)
+        Library:Connect(UserInputService.InputChanged, function(Input)
+            if Slider.Sliding and (Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch) then
+                local pct = math.clamp((Input.Position.X - Items["Track"].Instance.AbsolutePosition.X) / Items["Track"].Instance.AbsoluteSize.X, 0, 1)
+                Slider:Set(Slider.Min + (Slider.Max - Slider.Min) * pct)
+            end
+        end)
+        Library:Connect(UserInputService.InputEnded, function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                Slider.Sliding = false
+            end
+        end)
+        if Slider.Default then
+            Slider:Set(Slider.Default)
+        end
+        Library.SetFlags[Slider.Flag] = function(Value) Slider:Set(Value) end
+        Slider.Section.Elements[#Slider.Section.Elements + 1] = Slider
+        return Slider
+    end
+
+    Library.Sections.Label = function(self, Name)
+        local Label = {Window = self.Window, Page = self.Page, Section = self, Name = Name or "Label"}
+        local Items = {} do
+            Items["Label"] = Instances:Create("Frame", {Parent = Label.Section.Items["Content"].Instance, Name = "\0", BackgroundTransparency = 1, Size = UDim2New(1, 0, 0, 24), BorderColor3 = FromRGB(0, 0, 0), BorderSizePixel = 0, AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["Text"] = Instances:Create("TextLabel", {Parent = Items["Label"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(140, 140, 150), TextTransparency = 0, Text = Label.Name, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2New(0, 0, 0, 15), BorderSizePixel = 0, BackgroundTransparency = 1, Position = UDim2New(0, 14, 0, 4), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 2, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+        end
+        function Label:RefreshPosition(Bool) end
+        Label.Section.Elements[#Label.Section.Elements + 1] = Label
+        return Label
+    end
+
+    Library.Sections.Textbox = function(self, Data)
+        Data = Data or {}
+        local Textbox = {Window = self.Window, Page = self.Page, Section = self, Flag = Data.Flag or Library:NextFlag(), Default = Data.Default or "", Callback = Data.Callback or function() end, Placeholder = Data.Placeholder or "Input", Value = ""}
+        local Items = {} do
+            Items["Textbox"] = Instances:Create("Frame", {Parent = Textbox.Section.Items["Content"].Instance, Name = "\0", BackgroundColor3 = FromRGB(232, 232, 238), Size = UDim2New(1, 0, 0, 38), ZIndex = 2, BorderSizePixel = 0})
+            Instances:Create("UICorner", {Parent = Items["Textbox"].Instance, Name = "\0", CornerRadius = UDimNew(0, 8)})
+            Items["Input"] = Instances:Create("TextBox", {Parent = Items["Textbox"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(28, 28, 32), BorderColor3 = FromRGB(0, 0, 0), Text = Textbox.Default or "", PlaceholderText = Textbox.Placeholder, PlaceholderColor3 = FromRGB(140, 140, 150), ZIndex = 3, Size = UDim2New(1, -28, 0, 18), Position = UDim2New(0, 14, 0.5, -9), BorderSizePixel = 0, BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255), ClearTextOnFocus = false})
+        end
+        function Textbox:Get() return Textbox.Value end
+        function Textbox:RefreshPosition(Bool) end
+        function Textbox:Set(Value)
+            Textbox.Value = Value
+            Items["Input"].Instance.Text = Value
+            Library.Flags[Textbox.Flag] = Value
+            if Textbox.Callback then
+                Library:SafeCall(Textbox.Callback, Value)
+            end
+        end
+        Items["Input"]:Connect("FocusLost", function()
+            Textbox:Set(Items["Input"].Instance.Text)
+        end)
+        if Textbox.Default then
+            Textbox:Set(Textbox.Default)
+        end
+        Library.SetFlags[Textbox.Flag] = function(Value) Textbox:Set(Value) end
+        Textbox.Section.Elements[#Textbox.Section.Elements + 1] = Textbox
+        return Textbox
+    end
+
+    Library.Sections.Dropdown = function(self, Data)
+        Data = Data or {}
+        local Dropdown = {Window = self.Window, Page = self.Page, Section = self, Name = Data.Name or "Dropdown", Flag = Data.Flag or Library:NextFlag(), Items = Data.Items or {}, Default = Data.Default or nil, Callback = Data.Callback or function() end, Size = 125, Multi = Data.Multi or false, Value = {}, Options = {}, IsOpen = false}
+        local Items = {} do
+            Items["Dropdown"] = Instances:Create("Frame", {Parent = Dropdown.Section.Items["Content"].Instance, Name = "\0", BackgroundTransparency = 1, Size = UDim2New(1, 0, 0, 25), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 2, BorderSizePixel = 0, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["Text"] = Instances:Create("TextLabel", {Parent = Items["Dropdown"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(28, 28, 32), TextTransparency = 0, Text = Dropdown.Name, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2New(0, 0, 0, 15), AnchorPoint = Vector2New(0, 0.5), BorderSizePixel = 0, BackgroundTransparency = 1, Position = UDim2New(0, 14, 0.5, 0), BorderColor3 = FromRGB(0, 0, 0), ZIndex = 2, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["RealDropdown"] = Instances:Create("TextButton", {Parent = Items["Dropdown"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(0, 0, 0), BorderColor3 = FromRGB(0, 0, 0), Text = "", Size = UDim2New(0, 125, 0, 25), AutoButtonColor = false, AnchorPoint = Vector2New(1, 0), Position = UDim2New(1, 0, 0, 0), BorderSizePixel = 0, ZIndex = 2, TextSize = 14, BackgroundColor3 = FromRGB(232, 232, 238)})
+            Instances:Create("UICorner", {Parent = Items["RealDropdown"].Instance, Name = "\0", CornerRadius = UDimNew(0, 8)})
+            Items["Value"] = Instances:Create("TextLabel", {Parent = Items["RealDropdown"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(28, 28, 32), TextTransparency = 0, Text = "-", Size = UDim2New(1, -20, 0, 15), AnchorPoint = Vector2New(0, 0.5), BorderSizePixel = 0, TextTruncate = Enum.TextTruncate.AtEnd, BackgroundTransparency = 1, Position = UDim2New(0, 10, 0.5, -1), TextXAlignment = Enum.TextXAlignment.Left, BorderColor3 = FromRGB(0, 0, 0), ZIndex = 3, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+            Items["ArrowIcon"] = Instances:Create("ImageLabel", {Parent = Items["RealDropdown"].Instance, Name = "\0", ImageColor3 = FromRGB(140, 140, 150), BorderColor3 = FromRGB(0, 0, 0), Size = UDim2New(0, 12, 0, 8), AnchorPoint = Vector2New(1, 0.5), Image = "rbxassetid://123317177279443", BackgroundTransparency = 1, Position = UDim2New(1, -8, 0.5, 0), ZIndex = 3, BorderSizePixel = 0, BackgroundColor3 = FromRGB(255, 255, 255)})
+            
+            Items["OptionHolder"] = Instances:Create("Frame", {Parent = Library.Holder.Instance, Name = "\0", Visible = false, Position = UDim2New(0, 0, 0, 0), BorderColor3 = FromRGB(0, 0, 0), Size = UDim2New(0, 125, 0, 0), BorderSizePixel = 0, BackgroundColor3 = FromRGB(248, 248, 252), ZIndex = 100})
+            Instances:Create("UICorner", {Parent = Items["OptionHolder"].Instance, Name = "\0", CornerRadius = UDimNew(0, 8)})
+            Instances:Create("UIStroke", {Parent = Items["OptionHolder"].Instance, Name = "\0", Color = FromRGB(218, 218, 224), Thickness = 1, Transparency = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border})
+            Instances:Create("UIPadding", {Parent = Items["OptionHolder"].Instance, Name = "\0", PaddingTop = UDimNew(0, 4), PaddingBottom = UDimNew(0, 4), PaddingRight = UDimNew(0, 4), PaddingLeft = UDimNew(0, 4)})
+            
+            Items["Holder"] = Instances:Create("ScrollingFrame", {Parent = Items["OptionHolder"].Instance, Name = "\0", Active = true, AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 0, Size = UDim2New(1, 0, 1, 0), BackgroundTransparency = 1, Position = UDim2New(0, 0, 0, 0), BackgroundColor3 = FromRGB(255, 255, 255), BorderColor3 = FromRGB(0, 0, 0), BorderSizePixel = 0, CanvasSize = UDim2New(0, 0, 0, 0), ZIndex = 101})
+            Instances:Create("UIListLayout", {Parent = Items["Holder"].Instance, Name = "\0", Padding = UDimNew(0, 2), SortOrder = Enum.SortOrder.LayoutOrder})
+        end
+        
+        function Dropdown:Get() return Dropdown.Value end
+        function Dropdown:RefreshPosition(Bool) end
+        
+        function Dropdown:SetOpen(Bool)
+            Dropdown.IsOpen = Bool
+            if Bool then
+                Items["OptionHolder"].Instance.Visible = true
+                Items["ArrowIcon"]:Tween(nil, {Rotation = 180, ImageColor3 = FromRGB(79, 70, 229)})
+            else
+                Items["ArrowIcon"]:Tween(nil, {Rotation = 0, ImageColor3 = FromRGB(140, 140, 150)})
+                Items["OptionHolder"].Instance.Visible = false
+            end
+        end
+        
+        function Dropdown:Set(Option)
+            if not Dropdown.Multi then
+                Dropdown.Value = Option
+                Library.Flags[Dropdown.Flag] = Option
+                Items["Value"].Instance.Text = Option
+                for _, OD in Dropdown.Options do
+                    OD.Selected = (OD.Name == Option)
+                    if OD.Toggle then OD:Toggle(OD.Selected and "Active" or "Inactive") end
+                end
+                Dropdown:SetOpen(false)
+            end
+            if Dropdown.Callback then
+                Library:SafeCall(Dropdown.Callback, Dropdown.Value)
+            end
+        end
+        
+        function Dropdown:Add(Option)
+            local OptionButton = Instances:Create("TextButton", {Parent = Items["Holder"].Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(0, 0, 0), BorderColor3 = FromRGB(0, 0, 0), Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2New(1, 0, 0, 24), BorderSizePixel = 0, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255), ZIndex = 102})
+            Instances:Create("UICorner", {Parent = OptionButton.Instance, Name = "\0", CornerRadius = UDimNew(0, 6)})
+            local OptionText = Instances:Create("TextLabel", {Parent = OptionButton.Instance, Name = "\0", FontFace = Library.Font, TextColor3 = FromRGB(140, 140, 150), TextTransparency = 0.3, Text = Option, Size = UDim2New(1, -10, 0, 15), AnchorPoint = Vector2New(0, 0.5), BorderSizePixel = 0, BackgroundTransparency = 1, Position = UDim2New(0, 10, 0.5, 0), BorderColor3 = FromRGB(0, 0, 0), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 103, TextSize = 14, BackgroundColor3 = FromRGB(255, 255, 255)})
+            local OptionData = {Button = OptionButton, Name = Option, OptionText = OptionText, Selected = false}
+            
+            function OptionData:Toggle(Value)
+                if Value == "Active" then
+                    OptionText:Tween(nil, {TextColor3 = FromRGB(79, 70, 229), TextTransparency = 0})
+                    OptionButton:Tween(nil, {BackgroundTransparency = 0.8, BackgroundColor3 = FromRGB(232, 232, 238)})
+                else
+                    OptionText:Tween(nil, {TextColor3 = FromRGB(140, 140, 150), TextTransparency = 0.3})
+                    OptionButton:Tween(nil, {BackgroundTransparency = 1})
+                end
+            end
+            
+            OptionButton:Connect("MouseEnter", function()
+                if not OptionData.Selected then
+                    OptionButton:Tween(nil, {BackgroundTransparency = 0.8, BackgroundColor3 = FromRGB(240, 240, 246)})
+                end
+            end)
+            OptionButton:Connect("MouseLeave", function()
+                if not OptionData.Selected then
+                    OptionButton:Tween(nil, {BackgroundTransparency = 1})
+                end
+            end)
+            
+            OptionData.Button:Connect("MouseButton1Down", function()
+                Dropdown:Set(Option)
+            end)
+            Dropdown.Options[Option] = OptionData
+            return OptionData
+        end
+        
+        function Dropdown:Refresh(List)
+            for _, v in Dropdown.Options do
+                if v.Button then v.Button:Clean() end
+            end
+            Dropdown.Options = {}
+            for _, v in List do
+                Dropdown:Add(v)
+            end
+            local count = #List
+            local newHeight = math.clamp(count * 26, 0, 150)
+            Items["OptionHolder"].Instance.Size = UDim2New(0, 125, 0, newHeight)
+        end
+        
+        Items["RealDropdown"]:Connect("MouseButton1Down", function()
+            Dropdown:SetOpen(not Dropdown.IsOpen)
+            if Dropdown.IsOpen then
+                local realPos = Items["RealDropdown"].Instance.AbsolutePosition
+                local realSize = Items["RealDropdown"].Instance.AbsoluteSize
+                Items["OptionHolder"].Instance.Position = UDim2New(0, realPos.X, 0, realPos.Y + realSize.Y + 5)
+                
+                local count = 0
+                for _ in Dropdown.Options do count = count + 1 end
+                local newHeight = math.clamp(count * 26, 0, 150)
+                Items["OptionHolder"].Instance.Size = UDim2New(0, 125, 0, newHeight)
+            end
+        end)
+        
+        Library:Connect(UserInputService.InputBegan, function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                if Dropdown.IsOpen then
+                    local mousePos = UserInputService:GetMouseLocation()
+                    local holderPos = Items["OptionHolder"].Instance.AbsolutePosition
+                    local holderSize = Items["OptionHolder"].Instance.AbsoluteSize
+                    local btnPos = Items["RealDropdown"].Instance.AbsolutePosition
+                    local btnSize = Items["RealDropdown"].Instance.AbsoluteSize
+                    
+                    local inHolder = mousePos.X >= holderPos.X and mousePos.X <= holderPos.X + holderSize.X and mousePos.Y >= holderPos.Y and mousePos.Y <= holderPos.Y + holderSize.Y
+                    local inBtn = mousePos.X >= btnPos.X and mousePos.X <= btnPos.X + btnSize.X and mousePos.Y >= btnPos.Y and mousePos.Y <= btnPos.Y + btnSize.Y
+                    
+                    if not inHolder and not inBtn then
+                        Dropdown:SetOpen(false)
+                    end
+                end
+            end
+        end)
+        
+        for _, v in Dropdown.Items do
+            Dropdown:Add(v)
+        end
+        if Dropdown.Default then
+            Dropdown:Set(Dropdown.Default)
+        end
+        
+        Library.SetFlags[Dropdown.Flag] = function(Value) Dropdown:Set(Value) end
+        Dropdown.Section.Elements[#Dropdown.Section.Elements + 1] = Dropdown
+        return Dropdown
+    end
+
+    Library.CreateSettingsPage = function(self, Window)
+        local Page = Window:Page({Name = "Settings", Icon = "Settings", Columns = 2})
+        local ConfigsSection = Page:Section({Name = "Scripts", Side = 1})
+        local ConfigSelected = nil
+        local ConfigsDropdown = ConfigsSection:Dropdown({Flag = "ConfigsList", Items = {}, Callback = function(Value) ConfigSelected = Value end})
+        ConfigsSection:Textbox({Flag = "ConfigsName", Placeholder = "Name", Callback = function() end})
+        ConfigsSection:Button({Name = "Create", Callback = function()
+            local name = Library.Flags["ConfigsName"]
+            if name and name ~= "" then
+                if not isfolder(Library.Folders.Configs) then makefolder(Library.Folders.Configs) end
+                local final = name:find(".json") and name or name .. ".json"
+                writefile(Library.Folders.Configs .. "/" .. final, Library:GetConfig())
+                Library:RefreshConfigsList(ConfigsDropdown)
+            end
+        end})
+        ConfigsSection:Button({Name = "Load", Callback = function()
+            if ConfigSelected and isfile(Library.Folders.Configs .. "/" .. ConfigSelected) then
+                Library:LoadConfig(readfile(Library.Folders.Configs .. "/" .. ConfigSelected))
+            end
+        end})
+        ConfigsSection:Button({Name = "Delete", Callback = function()
+            if ConfigSelected and isfile(Library.Folders.Configs .. "/" .. ConfigSelected) then
+                Library:DeleteConfig(ConfigSelected)
+                Library:RefreshConfigsList(ConfigsDropdown)
+                ConfigSelected = nil
+            end
+        end})
+        ConfigsSection:Button({Name = "Refresh", Callback = function()
+            Library:RefreshConfigsList(ConfigsDropdown)
+        end})
+        if not isfolder(Library.Folders.Configs) then
+            makefolder(Library.Folders.Configs)
+        end
+        Library:RefreshConfigsList(ConfigsDropdown)
+
+        local UISec = Page:Section({Name = "UI", Side = 2})
+        UISec:Button({Name = "Unload", Callback = function() Library:Unload() end})
+        UISec:Button({Name = "Copy YouTube", Callback = function()
+            if setclipboard then
+                setclipboard("https://www.youtube.com/channel/UCOZeS9cojYGIBveAgSNSTDA")
+            end
+            Library:Notification({Title = "Copied!", Description = "YouTube link copied.", Duration = 3})
+        end})
+
+        local CreditSec = Page:Section({Name = "Credits", Side = 2})
+        CreditSec:Label("LostFrame - by Akira")
+        CreditSec:Label("youtube.com/@UCOZeS9cojYGIBveAgSNSTDA")
+        return Page
+    end
+end
+
+getgenv().Library = Library
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local VirtualUser = game:GetService("VirtualUser")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
+local StarterGui = game:GetService("StarterGui")
+local CoreGui = game:GetService("CoreGui")
+local fire_proximity_prompt = fire_proximity_prompt or fireproximityprompt
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+local LocalCharacter = LocalPlayer.Character
+local LocalHumanoid = LocalCharacter and LocalCharacter:FindFirstChildOfClass("Humanoid") or nil
+local LocalRoot = LocalCharacter and (LocalCharacter:FindFirstChild("HumanoidRootPart")) or nil
+local LocalHead = LocalCharacter and (LocalCharacter:FindFirstChild("Head")) or nil
+local SpeedMultipliers = LocalCharacter and LocalCharacter:FindFirstChild("SpeedMultipliers") or nil
+local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 20)
+local PlayerData = LocalPlayer:FindFirstChild("PlayerData") or LocalPlayer:WaitForChild("PlayerData", 20)
+local MainUI = PlayerGui:FindFirstChild("MainUI") or PlayerGui:WaitForChild("MainUI", 80)
+local TempUI = PlayerGui:FindFirstChild("TemporaryUI") or PlayerGui:WaitForChild("TemporaryUI")
+local InGame = Workspace:FindFirstChild("Map") and Workspace.Map:FindFirstChild("Ingame") or nil
+local GameMap = InGame and InGame:FindFirstChild("Map") or nil
+local PlayersFolder = Workspace:FindFirstChild("Players")
+local KillersFolder = PlayersFolder and PlayersFolder:FindFirstChild("Killers")
+local SurvivorsFolder = PlayersFolder and PlayersFolder:FindFirstChild("Survivors")
+local RagdollsFolder = Workspace:FindFirstChild("Ragdolls")
+local Hitboxes = Workspace:FindFirstChild("Hitboxes")
+local AssetsFolder = ReplicatedStorage:FindFirstChild("Assets") or ReplicatedStorage:WaitForChild("Assets")
+local KillerAssets = AssetsFolder and AssetsFolder:FindFirstChild("Killers")
+local SurvivorAssets = AssetsFolder and AssetsFolder:FindFirstChild("Survivors")
+local SkinsAssets = AssetsFolder and AssetsFolder:FindFirstChild("Skins")
+local Network = ReplicatedStorage:FindFirstChild("Modules") and ReplicatedStorage.Modules:FindFirstChild("Network", true) or nil
+
+local Version = "1.7"
+local GameVersionForScript = "2026-08-12"
+local IsUnderground, IsFixingGenerator, WarnedAboutFilesCompatability = false, false, false
+local OverriddenAnimations, AllAnimations, Values = {}, {["Default Roblox"] = {["Idle"] = "http://www.roblox.com/asset/?id=180435571",["Walk"] = "http://www.roblox.com/asset/?id=180426354",["Run"] = "http://www.roblox.com/asset/?id=180426354"}}, {}
+local MainModule = nil
+local NoliConfig = nil
+local LastAnimOriginalUsed = nil
+local CurrentQTEAzure = nil
+local TeleportSound = nil
+local ColoredPrint, PlaySound, HandlePrivacySettings, HandleNoliNPC, Handle007n7NPC, ChangeTrackWithOverride, UpdateAnim, CanPlayOverrideAnim, GoUnder, HandleAllowJumping, HandleDisableKillerWalls, IsHitboxNotNear, TableValueFind, RichTextGradientColor, GetAnimationType, AddOverridenAnimation, LastTrack
+local ColorPresets = {
+    ["White"] = Color3.fromRGB(255,255,255),
+    ["Teal"] = Color3.fromRGB(3,252,157),
+    ["Green"] = Color3.fromRGB(0,255,0),
+    ["Purple"] = Color3.fromRGB(158, 0, 179),
+    ["Red"] = Color3.fromRGB(255,0,0),
+    ["Blue"] = Color3.fromRGB(0,0,255),
+    ["Cyan"] = Color3.fromRGB(0,255,255),
+    ["Gold"] = Color3.fromRGB(255,215,0),
+    ["Orange"] = Color3.fromRGB(255,165,0)
+}
+local BlockableAttacks = {"slash","stab","attack","punch","behead","swing","golemslash"}
+local CustomHitboxes = {
+    ["golemslash"] = {Size = Vector3.new(6, 2, 7), Offset = CFrame.new(0,0,-5.5)},
+}
+local SupportedOverrides = {"idle","walk","run"}
+local IsRequireSupported = false
+
+local function char() return LocalPlayer.Character end
+local function hum()
+    local c = char()
+    return c and c:FindFirstChildOfClass("Humanoid")
+end
+local function hrp()
+    local c = char()
+    return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function GetFunction(Function1, Function2)
+    return typeof(Function1) == "function" and Function1 or (typeof(Function2) == "function" and Function2) or nil
+end
+
+function RichTextGradientColor(Text, Colors)
+    local Count = 0
+    for i = 1, #Text do
+        if Text:sub(i,i) ~= " " then
+            Count += 1
+        end
+    end
+    if Count == 0 then return Text end
+    local MaxIndex = math.max(1, Count - 1)
+    local Segments = #Colors - 1
+    local Result, Used = "", 0
+    for i = 1, #Text do
+        local Char = Text:sub(i, i)
+        if Char == " " then
+            Result ..= Char
+        else
+            local T = Used / MaxIndex
+            Used += 1
+            local Segment = math.min(math.floor(T * Segments), Segments - 1)
+            Result ..= ('<font color="#%s">%s</font>'):format(Colors[Segment + 1]:Lerp(Colors[Segment + 2], T * Segments - Segment):ToHex(), Char)
+        end
+    end
+    return Result
+end
+
+function ColoredPrint(Text, Icon, Color)
+    task.spawn(function()
+        print((type(Text) == "string" and Text or ""))
+        _G.PrintedData = _G.PrintedData or {}
+        local UniqueID = string.sub(HttpService:GenerateGUID(false), 1, 7)
+        _G.PrintedData[UniqueID] = {Icon, Color}
+    end)
+end
+
+function PlaySound(SoundName, Settings, KeepPlaying)
+    local Sound = typeof(SoundName) == "string" and AssetsFolder.Sounds:FindFirstChild(SoundName, true) or (typeof(SoundName) == "Instance" and SoundName) or nil
+    if Sound then
+        task.spawn(function()
+            Sound = Sound:Clone()
+            Sound.Parent = Workspace:FindFirstChild("Sounds") or Workspace
+            if type(Settings) == "table" then
+                for i, v in Settings do
+                    Sound[i] = v
+                end
+            end
+            if KeepPlaying then
+                Sound.Playing = true
+            else
+                Sound:Play()
+            end
+            Debris:AddItem(Sound, Sound.TimeLength + 1)
+            return Sound
+        end)
+    else
+        warn("Failed to play sound: " .. tostring(SoundName))
+    end
+    return nil
+end
+
+local function ColorBrightness(Color, Brightness)
+    local H, S, V = Color:ToHSV()
+    return Color3.fromHSV(H, S, math.clamp(V * Brightness, 0, 1))
+end
+
+function GetValue(FeatureName, InstanceOnly)
+    local FeatureInstance = Values[FeatureName]
+    if not FeatureInstance then
+        local Success, Result = pcall(function()
+            return PlayerData:FindFirstChild("PlayerData") and PlayerData.PlayerData:FindFirstChild(FeatureName, true) or nil
+        end)
+        FeatureInstance = Result
+        Values[FeatureName] = FeatureInstance
+    end
+    if InstanceOnly then
+        return FeatureInstance
+    else
+        return FeatureInstance and FeatureInstance.Value
+    end
+end
+
+function TableValueFind(Table, MatchFn, Seen)
+    if type(Table) ~= "table" or type(MatchFn) ~= "function" then return nil end
+    Seen = Seen or {}
+    if Seen[Table] then return nil end
+    Seen[Table] = true
+    for Key, Value in Table do
+        if MatchFn(Key, Value) then
+            return Value, Key, Table
+        elseif type(Value) == "table" then
+            local FoundValue, FoundKey, FoundParent = TableValueFind(Value, MatchFn, Seen)
+            if FoundKey ~= nil then
+                return FoundValue, FoundKey, FoundParent
+            end
+        end
+    end
+    return nil
+end
+
+local function IsPlayersNear(Distance)
+    if LocalCharacter and LocalRoot then
+        for i, v in Players:GetPlayers() do
+            if v ~= LocalPlayer and v.Character and v.Character:FindFirstChild("HumanoidRootPart") and (v.Character.HumanoidRootPart.Position - LocalRoot.Position).Magnitude < Distance then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function VelocityToPosition(target)
+    local TimeLimit = Workspace.DistributedGameTime + 7
+    local OGCG = LocalRoot.CollisionGroup
+    local AllParts = LocalCharacter:QueryDescendants("BasePart:not([CollisonGroup=Default])")
+    for i, v in AllParts do
+        v.CollisionGroup = "None"
+    end
+    local Body = Instance.new("BodyVelocity")
+    Body.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+    Body.Velocity = Vector3.new(0, 0, 0)
+    Body.Parent = LocalRoot
+    while (LocalRoot.Position - target).Magnitude > 2 and not (Workspace.DistributedGameTime >= TimeLimit) do
+        Body.Velocity = (target - LocalRoot.Position).Unit * 100
+        RunService.RenderStepped:Wait()
+    end
+    if Workspace.DistributedGameTime >= TimeLimit then
+        warn("Failed to do in time")
+    end
+    Body:Destroy()
+    for i, v in AllParts do
+        v.CollisionGroup = OGCG
+    end
+end
+
+function IsHitboxNotNear(HitboxPart, Position)
+    if HitboxPart and Position and LocalRoot then
+        local IsHitboxNotNearParams = OverlapParams.new()
+        IsHitboxNotNearParams.FilterType = Enum.RaycastFilterType.Include
+        IsHitboxNotNearParams.MaxParts = 1
+        IsHitboxNotNearParams.FilterDescendantsInstances = {HitboxPart}
+        local Result = Workspace:GetPartBoundsInRadius(Position, 2.5, IsHitboxNotNearParams)
+        return #Result == 0
+    else
+        return false
+    end
+end
+
+function GoUnder(Value)
+    local Offset = 22
+    if Value == nil then
+        IsUnderground = false
+        Value = false
+    end
+    if Value and not IsUnderground then
+        IsUnderground = false
+        if not (LocalRoot and LocalHead and LocalHumanoid and MainUI.Enabled) then
+            repeat task.wait(0.25) until (LocalRoot and LocalHead and LocalHumanoid and MainUI.Enabled)
+        end
+        local MapName
+        if GameMap and GameMap:FindFirstChild("Config") then
+            local MapData = require(GameMap:FindFirstChild("Config"))
+            if MapData and MapData["DisplayName"] ~= nil then
+                MapName = MapData["DisplayName"]
+            end
+        end
+        local OldCFrame = LocalRoot.CFrame
+        local UnderCFrame
+        if MapName == "Underground War" then
+            local MapPart = GameMap:FindFirstChild("DirtSlabs", true) and GameMap:FindFirstChild("DirtSlabs", true):FindFirstChildWhichIsA("BasePart")
+            if MapPart then
+                UnderCFrame = CFrame.new(Vector3.new(OldCFrame.X + 0.5, MapPart.Position.Y - 7.5, OldCFrame.Z + 0.5))
+            else
+                UnderCFrame = OldCFrame * CFrame.new(0, -Offset, 0)
+            end
+        else
+            UnderCFrame = OldCFrame * CFrame.new(0, -Offset, 0)
+        end
+        LocalHumanoid.CameraOffset = Vector3.new(0, 12e12, 0)
+        task.wait(0.1)
+        LocalRoot.CFrame = UnderCFrame
+        local Tries = 0
+        local TimerStop = Workspace.DistributedGameTime + 3.5
+        repeat
+            Tries += 1
+            LocalRoot.Velocity = Vector3.zero
+            VelocityToPosition(UnderCFrame.Position)
+            LocalHead.Anchored = true
+            repeat task.wait() until IsHitboxNotNear(LocalCharacter:FindFirstChild("QueryHitbox"), OldCFrame.Position) or not LocalRoot or not LocalCharacter or TimerStop < Workspace.DistributedGameTime
+            IsUnderground = true
+            task.wait()
+            LocalRoot.Velocity = Vector3.zero
+            LocalHead.Anchored = false
+            LocalRoot.CFrame = OldCFrame
+            RunService.Heartbeat:Wait()
+            LocalRoot.Velocity = Vector3.zero
+        until IsHitboxNotNear(LocalCharacter:FindFirstChild("QueryHitbox"), OldCFrame.Position) or Tries >= 3
+        if Tries >= 3 then
+            IsUnderground = false
+            ColoredPrint("Failed to go invincible! Tried 3 Times and still failed.", "info", Color3.new(1, 0.25, 0))
+        end
+    else
+        IsUnderground = false
+    end
+end
+
+function HandleAllowJumping(Value)
+    if LocalHumanoid then
+        if Value then
+            LocalHumanoid.JumpPower = 47
+            local Connection
+            Connection = LocalHumanoid.StateChanged:Connect(function(old, new)
+                if LocalHumanoid.FloorMaterial == Enum.Material.Air then return end
+                if LocalCharacter.Parent ~= "Spectator" and new == Enum.HumanoidStateType.Jumping or new == Enum.HumanoidStateType.Freefall and LocalHumanoid.JumpPower > 0 and Value and not LocalHumanoid:GetAttribute("CDJump") then
+                    LocalHumanoid:GetPropertyChangedSignal("FloorMaterial"):Wait()
+                    if LocalHumanoid.FloorMaterial == Enum.Material.Air then
+                        LocalHumanoid.JumpPower = 0
+                    else
+                        return
+                    end
+                    LocalHumanoid:SetAttribute("CDJump", true)
+                    task.wait(1.25)
+                    if Value then
+                        LocalHumanoid.JumpPower = 47
+                    else
+                        Connection:Disconnect()
+                        LocalHumanoid.JumpPower = 0
+                    end
+                    LocalHumanoid:SetAttribute("CDJump", nil)
+                end
+            end)
+        else
+            LocalHumanoid.JumpPower = 0
+        end
+    end
+end
+
+function HandleNoliNPC(Value)
+    if Value then
+        for i, v in KillersFolder:GetChildren() do
+            if v.Name:lower() == "noli" and not Players:GetPlayerFromCharacter(v) then
+                v.Parent = Lighting
+                v:PivotTo(v:GetPivot() * CFrame.new(0, -100, 0))
+            end
+        end
+    else
+        for i, v in Lighting:GetChildren() do
+            if v.Name:lower() == "noli" then
+                v.Parent = InGame
+                v:PivotTo(v:GetPivot() * CFrame.new(0, 100, 0))
+            end
+        end
+    end
+end
+
+function Handle007n7NPC(Value)
+    if Value then
+        for i, v in InGame:GetChildren() do
+            if v.Name:lower() == "007n7" and not Players:GetPlayerFromCharacter(v) then
+                v.Parent = Lighting
+                if v:FindFirstChild("HumanoidRootPart") then
+                    v.HumanoidRootPart.ChildAdded:Connect(function(Child)
+                        if Child:IsA("Sound") and Value then
+                            Child:Destroy()
+                        end
+                    end)
+                end
+            end
+        end
+    else
+        for i, v in Lighting:GetChildren() do
+            if v.Name:lower() == "007n7" then
+                v.Parent = InGame
+            end
+        end
+    end
+end
+
+function HandleDisableKillerWalls(MainValue, Tween)
+    local KillerDoorsFolder = GameMap and (GameMap:FindFirstChild("KillerDoors", true) or GameMap:FindFirstChild("Killer Doors", true))
+    local KillerCollisions = GameMap and GameMap:FindFirstChild("KillerOnly", true)
+    if KillerDoorsFolder then
+        for i, v in KillerDoorsFolder:GetChildren() do
+            if v:IsA("BasePart") then
+                if math.min(v.Size.X, v.Size.Z) > 5 then continue end
+                v.CanTouch = true
+                local Value = not v:GetAttribute("WalkedThrough") and MainValue or false
+                local Color = Value and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
+                local VertexColor = Value and Vector3.new(0, 255, 0) or Vector3.new(255, 0, 0)
+                v.Color = Color
+                if v:GetAttribute("OriginalCanCollide") == nil then
+                    v:SetAttribute("OriginalCanCollide", v.CanCollide)
+                end
+                v.CanCollide = v:GetAttribute("OriginalCanCollide") ~= false and not Value or false
+                if v:FindFirstChildOfClass("SpecialMesh") then
+                    v:FindFirstChildOfClass("SpecialMesh").VertexColor = VertexColor
+                end
+                if KillerCollisions then
+                    local Params = OverlapParams.new()
+                    Params.FilterType = Enum.RaycastFilterType.Include
+                    Params.BruteForceAllSlow = true
+                    Params.FilterDescendantsInstances = {KillerCollisions}
+                    local Hitbox = Workspace:GetPartBoundsInRadius(v.Position, 25, Params)
+                    for i, v2 in Hitbox do
+                        v2.CanCollide = not Value
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function CheckTextDistance(Text, TargetRoot, Settings)
+    local Cam = TargetRoot and Workspace.CurrentCamera
+    if not Cam then return end
+    local Distance = (Cam.CFrame.Position - TargetRoot.Position).Magnitude
+    local MinDistance = Settings.MinDistance
+    if Distance > MinDistance and Distance < 1200 and Text.TextTransparency ~= 0 then
+        local Tween = TweenService:Create(Text, TweenInfo.new(0.1), {TextTransparency = 0, TextStrokeTransparency = 0})
+        Tween:Play()
+        Debris:AddItem(Tween, 0.2)
+    elseif (Distance <= MinDistance or Distance >= 1200) and Text.TextTransparency ~= 1 then
+        local Tween = TweenService:Create(Text, TweenInfo.new(0.1), {TextTransparency = 1, TextStrokeTransparency = 1})
+        Tween:Play()
+        Debris:AddItem(Tween, 0.2)
+    end
+end
+
+local function CheckHighlightDistance(Highlight, TargetRoot, Settings)
+    local Cam = TargetRoot and Workspace.CurrentCamera
+    if not Cam then return end
+    local Distance = (Cam.CFrame.Position - TargetRoot.Position).Magnitude
+    local MinDistance = Settings.MinDistance
+    local ShouldHide = Distance < MinDistance or Distance > 1200
+    if ShouldHide and Highlight.FillTransparency ~= 1 then
+        local Tween = TweenService:Create(Highlight, TweenInfo.new(0.1), {FillTransparency = 1, OutlineTransparency = 1})
+        Tween:Play()
+        Debris:AddItem(Tween, 0.2)
+        return
+    end
+    if not ShouldHide and Distance >= MinDistance and Distance < 1200 then
+        local TransparencyAmount = math.clamp(1 - math.clamp((Distance - MinDistance) / math.max(Settings.MaxDistance - MinDistance, 0.001), 0, 1), 0.45, 1)
+        if math.abs(Highlight.FillTransparency - TransparencyAmount) > 0 then
+            local Tween = TweenService:Create(Highlight, TweenInfo.new(0.1), {
+                FillTransparency = math.clamp(TransparencyAmount + 0.05, 0, 1),
+                OutlineTransparency = TransparencyAmount <= 0.95 and TransparencyAmount - 0.05 or TransparencyAmount
+            })
+            Tween:Play()
+            Debris:AddItem(Tween, 0.2)
+        end
+    end
+end
+
+local function CreateText(Enabled, ItemInstance, TargetRoot, Settings)
+    Settings = type(Settings) == "table" and Settings or {["MinDistance"] = 10, ["Color"] = Color3.new(1, 1, 1)}
+    local BillboardGui = ItemInstance:FindFirstChildWhichIsA("BillboardGui")
+    if Enabled then
+        if not BillboardGui then
+            BillboardGui = Instance.new("BillboardGui")
+            local TextLabel = Instance.new("TextLabel")
+            BillboardGui.Name = HttpService:GenerateGUID(false):sub(1, 7)
+            BillboardGui.Size = ItemInstance:IsA("Tool") and UDim2.new(1.5, 30, 0.75, 30) or UDim2.new(1.5, 60, 0.75, 25)
+            BillboardGui.StudsOffset = ItemInstance:IsA("Tool") and Vector3.new(0, 3, 0) or Vector3.new(0, 4, 0)
+            BillboardGui.AlwaysOnTop = true
+            BillboardGui.ResetOnSpawn = false
+            BillboardGui.Adornee = TargetRoot
+            TextLabel.Text = Settings.Text or "Unknown"
+            local H, S, V = Settings.Color:ToHSV()
+            TextLabel.TextColor3 = Color3.fromHSV(H, S, V * 1.1)
+            TextLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+            TextLabel.Position = UDim2.fromScale(0.5, 0.5)
+            TextLabel.Size = UDim2.fromScale(1, 1)
+            TextLabel.BackgroundTransparency = 1
+            TextLabel.TextScaled = true
+            TextLabel.Parent = BillboardGui
+            BillboardGui.Parent = TargetRoot
+            CheckTextDistance(TextLabel, TargetRoot, Settings)
+        else
+            local H, S, V = Settings.Color:ToHSV()
+            local TextLabel = BillboardGui:FindFirstChildWhichIsA("TextLabel")
+            if TextLabel then
+                TextLabel.TextColor3 = Color3.fromHSV(H, S, V * 1.1)
+                CheckTextDistance(TextLabel, TargetRoot, Settings)
+            end
+        end
+    elseif BillboardGui then
+        BillboardGui:Destroy()
+    end
+end
+
+local function CreateDynamicHighlight(Enabled, ItemInstance, TargetRoot, Settings)
+    Settings = type(Settings) == "table" and Settings or {["MaxDistance"] = 100, ["MinDistance"] = 10, ["Color"] = Color3.new(1, 1, 1)}
+    local Highlight = ItemInstance:FindFirstChildWhichIsA("Highlight")
+    if Enabled then
+        if not Highlight then
+            Highlight = Instance.new("Highlight")
+            Highlight.Name = HttpService:GenerateGUID(false):sub(1, 7)
+            local H, S, V = Settings.Color:ToHSV()
+            Highlight.FillColor = Color3.fromHSV(H, S, V * 0.8)
+            Highlight.OutlineColor = Color3.fromHSV(H, S, V * 1.1)
+            Highlight.Parent = ItemInstance
+            Highlight.Adornee = ItemInstance
+            Highlight.FillTransparency = 1
+            Highlight.OutlineTransparency = 1
+            CheckHighlightDistance(Highlight, TargetRoot, Settings)
+        else
+            local H, S, V = Settings.Color:ToHSV()
+            Highlight.FillColor = Color3.fromHSV(H, S, V * 0.8)
+            Highlight.OutlineColor = Color3.fromHSV(H, S, V * 1.1)
+            CheckHighlightDistance(Highlight, TargetRoot, Settings)
+        end
+    elseif Highlight then
+        Highlight:Destroy()
+    end
+end
+
+function HandlePrivacySettings(Player)
+    if Player then
+        local Data = Player:FindFirstChild("PlayerData")
+        if Data then
+            local PrivacySettings = Data:FindFirstChild("Privacy", true)
+            if PrivacySettings then
+                for i, v in PrivacySettings:GetChildren() do
+                    if v:IsA("BoolValue") then
+                        if not v:GetAttribute("OriginalValue") then
+                            v:SetAttribute("OriginalValue", v.Value)
+                            v:GetPropertyChangedSignal("Value"):Connect(function()
+                                v.Value = v:GetAttribute("OriginalValue")
+                            end)
+                        end
+                        v.Value = v:GetAttribute("OriginalValue")
+                    end
+                end
+            end
+        end
+    end
+end
+
+function CanPlayOverrideAnim(Character)
+    return Character and Character.Parent and ((Character.Parent.Name == "Spectating") or Character.Parent.Name ~= "Spectating")
+end
+
+function GetAnimationType(ID)
+    for i, v in AllAnimations do
+        for animtype, animId in v do
+            if type(animId) == "string" and animId:find(tostring(ID)) then
+                return animtype, i
+            end
+        end
+    end
+    return nil
+end
+
+function AddOverridenAnimation(ID)
+    if LocalCharacter and ID then
+        if OverriddenAnimations[ID] then
+            return table.unpack(OverriddenAnimations[ID])
+        end
+        local OverrideFolder = LocalCharacter:FindFirstChild("OverrideAnimation") or Instance.new("Folder", LocalCharacter)
+        OverrideFolder.Name = "OverrideAnimation"
+        local AnimType = GetAnimationType(ID) or "Unknown"
+        local Animation = Instance.new("Animation")
+        Animation.Name = AnimType .. tostring(ID)
+        Animation.AnimationId = tostring(ID):find("id") and tostring(ID) or "http://www.roblox.com/asset/?id=" .. tostring(ID)
+        Animation.Parent = OverrideFolder
+        Animation:SetAttribute("Overriden", true)
+        local Animator = LocalHumanoid and LocalHumanoid:FindFirstChildOfClass("Animator")
+        if Animator then
+            local Track = Animator:LoadAnimation(Animation)
+            OverriddenAnimations[ID] = {Track, Animation}
+            return Track, Animation
+        end
+    end
+    return nil
+end
+
+function ChangeTrackWithOverride(Track, AnimationName, SkipOverride)
+    if Track and LocalHumanoid then
+        local Animator = LocalHumanoid:FindFirstChildOfClass("Animator")
+        local IsOverridenTrack = Track.Animation and Track.Animation:GetAttribute("Overriden")
+        local AnimType = GetAnimationType(tonumber(Track.Animation.AnimationId:match("%d+")))
+        if AnimType and (not IsOverridenTrack or SkipOverride) and AnimationName ~= "Original" then
+            local AnimationString = AllAnimations[AnimationName] and AllAnimations[AnimationName][AnimType]
+            local OverrideTrack, Animation = AddOverridenAnimation(AnimationString)
+            if OverrideTrack and Animation then
+                OverrideTrack.Looped = Track.Looped
+                OverrideTrack:Play(SkipOverride and 0 or 0.1)
+                Track:Stop(0)
+                if not IsOverridenTrack then
+                    LastTrack = Track
+                end
+            end
+        end
+    end
+end
+
+function UpdateAnim(Humanoid)
+    local AnimSelected = "Original"
+    if not CanPlayOverrideAnim(LocalCharacter) then return end
+    local AnimString
+    local Type
+    if MainModule and MainModule["IsSprinting"] and Humanoid.MoveDirection ~= Vector3.zero then
+        AnimString = AllAnimations[AnimSelected] and AllAnimations[AnimSelected]["Run"]
+        Type = "Run"
+    elseif Humanoid.MoveDirection ~= Vector3.zero then
+        AnimString = AllAnimations[AnimSelected] and AllAnimations[AnimSelected]["Walk"]
+        Type = "Walk"
+    else
+        AnimString = AllAnimations[AnimSelected] and AllAnimations[AnimSelected]["Idle"]
+        Type = "Idle"
+    end
+end
+
+local State = {
+    flySpeed = 55, walkSpeed = 16, jumpPower = 50, hipHeight = 0, fovValue = 70,
+    espColor = Color3.fromRGB(99, 102, 241),
+    flying = false, noclip = false, infJump = false, espEnabled = false,
+    fullbright = false, antiAfk = false, clickTp = false,
+    flyBV = nil, flyBG = nil, flyConn = nil, noclipConn = nil,
+    espObjects = {}, espConns = {}, savedLighting = {}, clickTpConn = nil,
+    autoGenerator = false, autoPickup = false, autoEscape = false, autoDisarm = false,
+    autoBlock = false, invincible = false, disableKillerWalls = false,
+    disableToxicTrails = false, disableFootprints = false, smallerSpikes = false,
+    enableJumping = false, antiSlowness = false, staminaPreset = "Original",
+    animationChanger = "Original", changeInLobby = false, noliControl = false,
+    controllableDash = false, disableNoliNPC = false, disable007n7NPC = false,
+    killersESP = false, survivorsESP = false, generatorsESP = false,
+    itemsESP = false, generatorsCheck = true, hideInjury = true,
+    disableBlindness = true, deleteRagdolls = false, extendedFOV = 70,
+    extendedZoom = 10, showChat = false, showPrivacy = false,
+}
+
+local function flyStop()
+    if State.flyBV then State.flyBV:Destroy(); State.flyBV = nil end
+    if State.flyBG then State.flyBG:Destroy(); State.flyBG = nil end
+    if State.flyConn then State.flyConn:Disconnect(); State.flyConn = nil end
+    State.flying = false
+end
+
+local function flyStart()
+    local root = hrp()
+    if not root then return end
+    flyStop()
+    local bv = Instance.new("BodyVelocity")
+    bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+    bv.Velocity = Vector3.zero
+    bv.Parent = root
+    State.flyBV = bv
+    local bg = Instance.new("BodyGyro")
+    bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+    bg.P = 1e5
+    bg.CFrame = root.CFrame
+    bg.Parent = root
+    State.flyBG = bg
+    State.flying = true
+    State.flyConn = RunService.RenderStepped:Connect(function()
+        if not State.flying or not root.Parent then return end
+        local cam = Camera.CFrame
+        local dir = Vector3.zero
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir += cam.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir -= cam.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir -= cam.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir += cam.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.new(0, 1, 0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then dir -= Vector3.new(0, 1, 0) end
+        if dir.Magnitude > 0 then dir = dir.Unit end
+        bv.Velocity = dir * State.flySpeed
+        bg.CFrame = cam
+    end)
+end
+
+local function noclipStart()
+    State.noclip = true
+    State.noclipConn = RunService.Stepped:Connect(function()
+        local c = char()
+        if not c then return end
+        for _, p in c:GetDescendants() do
+            if p:IsA("BasePart") and p.CanCollide then
+                p.CanCollide = false
+            end
+        end
+    end)
+end
+
+local function noclipStop()
+    if State.noclipConn then
+        State.noclipConn:Disconnect()
+        State.noclipConn = nil
+    end
+    State.noclip = false
+end
+
+local function applyWalkSpeed(v)
+    State.walkSpeed = v
+    local h = hum()
+    if h then h.WalkSpeed = v end
+end
+
+local function applyJumpPower(v)
+    State.jumpPower = v
+    local h = hum()
+    if h then h.UseJumpPower = true; h.JumpPower = v end
+end
+
+local function applyHipHeight(v)
+    State.hipHeight = v
+    local h = hum()
+    if h then h.HipHeight = v end
+end
+
+RunService.Heartbeat:Connect(function()
+    local h = hum()
+    if h then
+        pcall(function()
+            if h.WalkSpeed ~= State.walkSpeed then h.WalkSpeed = State.walkSpeed end
+            h.UseJumpPower = true
+            if h.JumpPower ~= State.jumpPower then h.JumpPower = State.jumpPower end
+            if h.HipHeight ~= State.hipHeight then h.HipHeight = State.hipHeight end
+        end)
+    end
+end)
+
+local function applyFOV(v)
+    State.fovValue = v
+    Camera.FieldOfView = v
+end
+
+UserInputService.JumpRequest:Connect(function()
+    if State.infJump then
+        local h = hum()
+        if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end)
+
+local function purgeESP()
+    for _, obj in State.espObjects do
+        if obj and obj.Parent then obj:Destroy() end
+    end
+    table.clear(State.espObjects)
+    for _, c in State.espConns do
+        if c then c:Disconnect() end
+    end
+    table.clear(State.espConns)
+end
+
+local function wireESP(plr, espType, color)
+    if plr == LocalPlayer then return end
+    local function onAdded(c)
+        local head = c:WaitForChild("Head", 5)
+        if not head then return end
+        local bb = Instance.new("BillboardGui")
+        bb.Name = "LostFrameESP"
+        bb.Size = UDim2.new(0, 200, 0, 40)
+        bb.AlwaysOnTop = true
+        bb.MaxDistance = 3000
+        bb.Parent = head
+        table.insert(State.espObjects, bb)
+        local nameL = Instance.new("TextLabel")
+        nameL.Size = UDim2.new(1, 0, 0.5, 0)
+        nameL.BackgroundTransparency = 1
+        nameL.Text = plr.DisplayName
+        nameL.TextColor3 = color
+        nameL.TextStrokeTransparency = 0
+        nameL.Font = Enum.Font.SourceSansBold
+        nameL.TextSize = 14
+        nameL.Parent = bb
+        local hl = Instance.new("Highlight")
+        hl.Adornee = c
+        hl.FillColor = color
+        hl.FillTransparency = 0.5
+        hl.OutlineColor = color
+        hl.Parent = c
+        table.insert(State.espObjects, hl)
+    end
+    if plr.Character then onAdded(plr.Character) end
+    table.insert(State.espConns, plr.CharacterAdded:Connect(onAdded))
+end
+
+local function setESP(on)
+    State.espEnabled = on
+    if on then
+        for _, p in Players:GetPlayers() do wireESP(p, "Player", State.espColor) end
+        table.insert(State.espConns, Players.PlayerAdded:Connect(function(p) wireESP(p, "Player", State.espColor) end))
+    else
+        purgeESP()
+    end
+end
+
+local function fullbrightOn()
+    State.fullbright = true
+    State.savedLighting = {
+        Brightness = Lighting.Brightness,
+        ClockTime = Lighting.ClockTime,
+        FogEnd = Lighting.FogEnd,
+        GlobalShadows = Lighting.GlobalShadows,
+        Ambient = Lighting.Ambient,
+    }
+    Lighting.Brightness = 3
+    Lighting.ClockTime = 14
+    Lighting.FogEnd = 1e6
+    Lighting.GlobalShadows = false
+    Lighting.Ambient = Color3.fromRGB(200, 200, 200)
+end
+
+local function fullbrightOff()
+    State.fullbright = false
+    for prop, val in State.savedLighting do
+        Lighting[prop] = val
+    end
+end
+
+local afkConn
+local function setAntiAfk(on)
+    State.antiAfk = on
+    if on and not afkConn then
+        afkConn = LocalPlayer.Idled:Connect(function()
+            if State.antiAfk then
+                VirtualUser:CaptureController()
+                VirtualUser:ClickButton2(Vector2.new())
+            end
+        end)
+    elseif not on and afkConn then
+        afkConn:Disconnect()
+        afkConn = nil
+    end
+end
+
+local function giveTeleportTool()
+    local tool = Instance.new("Tool")
+    tool.Name = "Teleport"
+    tool.RequiresHandle = false
+    tool.Activated:Connect(function()
+        local c = char()
+        if c then c:MoveTo(LocalPlayer:GetMouse().Hit.Position) end
+    end)
+    tool.Parent = LocalPlayer.Backpack
+end
+
+local function killCharacter()
+    local c = char()
+    if c then
+        local h = c:FindFirstChildOfClass("Humanoid")
+        if h then h.Health = 0 end
+    end
+end
+
+local function setClickTp(on)
+    State.clickTp = on
+    if on and not State.clickTpConn then
+        State.clickTpConn = UserInputService.InputBegan:Connect(function(input, gpe)
+            if gpe then return end
+            if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                local c = char()
+                if c then c:MoveTo(LocalPlayer:GetMouse().Hit.Position) end
+            end
+        end)
+    elseif not on and State.clickTpConn then
+        State.clickTpConn:Disconnect()
+        State.clickTpConn = nil
+    end
+end
+
+local function autoGeneratorFunc()
+    if State.autoGenerator and LocalRoot and not IsFixingGenerator and GameMap then
+        for i, Object in GameMap:QueryDescendants("Model#Generator:has(#Main)") do
+            if LocalRoot and LocalRoot.Anchored ~= true and Object:FindFirstChild("Main") and (Object.Main.Position - LocalRoot.Position).Magnitude < 6.7 then
+                task.spawn(function()
+                    IsFixingGenerator = true
+                    local Remotes = Object:FindFirstChild("Remotes")
+                    local Progress = Remotes and Object:FindFirstChild("Progress")
+                    local RemoteEvent = Progress and Remotes:FindFirstChildOfClass("RemoteEvent")
+                    if RemoteEvent then
+                        while true do
+                            if not IsFixingGenerator or not LocalCharacter or not (State.autoGenerator) then break end
+                            local IsNear = IsPlayersNear(32)
+                            local GenCD = 3
+                            task.wait(math.random(GenCD * 0.9, GenCD * 1.1))
+                            if not IsFixingGenerator or not LocalCharacter or not (State.autoGenerator) then break end
+                            RemoteEvent:FireServer()
+                            PlaySound("puzzleDone", {["Parent"] = Object:FindFirstChild("Main")})
+                        end
+                    end
+                    IsFixingGenerator = false
+                end)
+                break
+            end
+        end
+    end
+end
+
+local function autoEscapeFunc()
+    if State.autoEscape then
+        if TempUI then
+            for i, v in TempUI:QueryDescendants("#QTE") do
+                if v.Visible and v:FindFirstChildOfClass("UIAspectRatioConstraint") then
+                    for i, killer in KillersFolder:GetChildren() do
+                        if killer.Name:lower() == "nosferatu" then
+                            local Player = Players:GetPlayerFromCharacter(killer)
+                            if Player and Network then
+                                Network:FindFirstChildOfClass("RemoteEvent"):FireServer(Player.Name .. "NosHookQTE", {true})
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function autoDisarmFunc()
+    if State.autoDisarm and CurrentQTEAzure then
+        CurrentQTEAzure:AddProgress(100)
+        CurrentQTEAzure = nil
+    end
+end
+
+local function handleKillerAutoBlock(Killer)
+    local Humanoid = Killer:FindFirstChildOfClass("Humanoid") or Killer:WaitForChild("Humanoid")
+    local QueryHitbox = Killer:FindFirstChild("QueryHitbox") or Killer:WaitForChild("QueryHitbox")
+    local Animator = Humanoid and Humanoid:FindFirstChildOfClass("Animator")
+    if Animator then
+        Animator.AnimationPlayed:Connect(function(Track)
+            if State.autoBlock and Players:GetPlayerFromCharacter(Killer) then
+                local AnimType = GetAnimationType(Track.Animation.AnimationId)
+                if AnimType and table.find(BlockableAttacks, AnimType:lower()) and LocalCharacter and LocalCharacter:FindFirstChild("QueryHitbox") and LocalCharacter.Parent == SurvivorsFolder then
+                    local CustomHitbox = CustomHitboxes[AnimType:lower()] or CustomHitboxes[Killer.Name:lower()]
+                    for i = 1, 12 do
+                        local SelfParams = OverlapParams.new()
+                        SelfParams.MaxParts = 1
+                        SelfParams.FilterType = Enum.RaycastFilterType.Include
+                        SelfParams.FilterDescendantsInstances = {LocalCharacter:FindFirstChild("QueryHitbox")}
+                        local Part = Instance.new("Part")
+                        Part.Name = "KillerDetectHitbox"
+                        Part.Size = (CustomHitbox and CustomHitbox["Size"] or Vector3.new(5.2, 6, 5.65)) * 2.2
+                        Part.CFrame = QueryHitbox.CFrame * (CustomHitbox and CustomHitbox["Offset"] or CFrame.new(0, 0, -3.5))
+                        Part.CanCollide = false
+                        Part.Anchored = true
+                        Part.Transparency = 1
+                        Part.Parent = Hitboxes
+                        Debris:AddItem(Part, 0.4)
+                        local Hitbox = Workspace:GetPartsInPart(Part, SelfParams)
+                        if #Hitbox > 0 then
+                            local UseActorAbility = Network and Network:FindFirstChildOfClass("RemoteEvent")
+                            if UseActorAbility then
+                                UseActorAbility:FireServer("UseActorAbility", {"Block"})
+                            end
+                            break
+                        end
+                        task.wait(0.02)
+                    end
+                end
+            end
+        end)
+    end
+end
+
+local function autoPickupFunc()
+    if State.autoPickup and LocalRoot and InGame then
+        local Tools = InGame:QueryDescendants("#Map > Tool")
+        local DroppedTools = InGame.Parent:QueryDescendants("Folder > Tool")
+        for i, v in table.move(Tools, 1, #Tools, #DroppedTools + 1, DroppedTools) do
+            if not LocalCharacter:FindFirstChild(v.Name) and not LocalPlayer:FindFirstChildOfClass("Backpack"):FindFirstChild(v.Name) and not v:GetAttribute("JustDropped") then
+                local Param = OverlapParams.new()
+                Param.FilterType = Enum.RaycastFilterType.Include
+                Param.FilterDescendantsInstances = {v}
+                local Result = Workspace:GetPartBoundsInRadius(LocalRoot.Position, 4.5, Param)
+                if #Result > 0 then
+                    local fireproximitypromptFunction = GetFunction(fire_proximity_prompt, fireproximityprompt)
+                    if fireproximitypromptFunction then
+                        fireproximitypromptFunction(v:FindFirstChildWhichIsA("ProximityPrompt", true))
+                    else
+                        local Prompt = v:FindFirstChildWhichIsA("ProximityPrompt", true)
+                        if Prompt then
+                            Prompt:InputHoldBegin()
+                            Prompt:InputHoldEnd()
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function espThreadFunc()
+    if not State.espEnabled then return end
+    if PlayersFolder then
+        for i, v in PlayersFolder:QueryDescendants("#Killers > Instance,#Survivors > Instance") do
+            task.spawn(function()
+                local Player = v ~= LocalPlayer.Character and Players:GetPlayerFromCharacter(v)
+                if Player and v:FindFirstChildOfClass("Humanoid") and v:FindFirstChildOfClass("Humanoid").Health > 0 and MainUI.Enabled == true then
+                    local FolderName = v.Parent.Name
+                    local FeatureValue, ColorValue, TargetRoot = nil, Color3.fromRGB(255, 255, 255), v:FindFirstChild("HumanoidRootPart")
+                    if FolderName == "Killers" and State.killersESP then
+                        FeatureValue = true
+                        ColorValue = ColorPresets["Red"]
+                    elseif FolderName == "Survivors" and State.survivorsESP then
+                        FeatureValue = true
+                        ColorValue = ColorPresets["Green"]
+                    end
+                    CreateDynamicHighlight(FeatureValue, v, TargetRoot, {MaxDistance = 100, MinDistance = 10, Color = ColorValue})
+                    CreateText(FeatureValue, v, TargetRoot, {MinDistance = 25, Text = Player.Name, Color = ColorValue})
+                else
+                    CreateDynamicHighlight(false, v)
+                    CreateText(false, v)
+                end
+            end)
+        end
+    end
+    if InGame and GameMap then
+        task.spawn(function()
+            local Tools = InGame:QueryDescendants("#Map > Tool")
+            local DroppedTools = InGame.Parent:QueryDescendants("Folder > Tool")
+            for i, v in table.move(Tools, 1, #Tools, #DroppedTools + 1, DroppedTools) do
+                local FeatureValue, ColorValue, TargetRoot = State.itemsESP, ColorPresets["Gold"], v:FindFirstChildWhichIsA("BasePart")
+                CreateDynamicHighlight(FeatureValue, v, TargetRoot, {MaxDistance = 100, MinDistance = 12, Color = ColorValue})
+                CreateText(FeatureValue, v, TargetRoot, {MinDistance = 25, Text = v.Name, Color = ColorValue})
+            end
+        end)
+        for i, v in GameMap:QueryDescendants("Model#Generator:has(#Main)") do
+            task.spawn(function()
+                if State.generatorsCheck and v:FindFirstChild("Progress") and v.Progress.Value >= 100 then
+                    CreateDynamicHighlight(false, v)
+                    CreateText(false, v)
+                elseif v:FindFirstChild("Progress") then
+                    local FeatureValue, ColorValue, TargetRoot = State.generatorsESP, ColorPresets["Cyan"], v:FindFirstChild("Main") or v:WaitForChild("Main")
+                    CreateDynamicHighlight(FeatureValue, v, TargetRoot, {MaxDistance = 100, MinDistance = 12, Color = ColorValue})
+                    CreateText(FeatureValue, v, TargetRoot, {MinDistance = 25, Text = v.Name, Color = ColorValue})
+                end
+            end)
+        end
+    end
+end
+
+local function handleDisableKillerWallsFunc()
+    if State.disableKillerWalls then
+        HandleDisableKillerWalls(true)
+    else
+        HandleDisableKillerWalls(false)
+    end
+end
+
+local function handleDisableToxicTrailsFunc()
+    if InGame then
+        for i, v in InGame:GetChildren() do
+            if v:IsA("Folder") and v.Name:find("JohnDoeTrail") then
+                for i, v2 in v:GetChildren() do
+                    if v2:IsA("BasePart") then
+                        v2.CanTouch = not State.disableToxicTrails
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function handleDisableFootprintsFunc()
+    if InGame then
+        for i, v in InGame:GetChildren() do
+            if v:IsA("Folder") and v.Name:find("Shadows") then
+                for i, v2 in v:GetChildren() do
+                    if v2:IsA("BasePart") then
+                        v2.CanTouch = not State.disableFootprints
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function handleSmallerSpikesFunc()
+    if InGame then
+        for i, v in InGame:GetChildren() do
+            if v.Name == "SpikeCollision" then
+                v.Size = State.smallerSpikes and Vector3.new(11, 3.5, 3.5) or Vector3.new(11, 5, 5)
+                v.Shape = State.smallerSpikes and Enum.PartType.Cylinder or Enum.PartType.Block
+            end
+        end
+    end
+end
+
+local function handleHideInjuryFunc()
+    if PlayerGui then
+        local TempUI = PlayerGui:FindFirstChild("TemporaryUI")
+        if TempUI then
+            for i, v in TempUI:QueryDescendants("#redFlash,#injuredVignette") do
+                v.Visible = not State.hideInjury
+            end
+        end
+    end
+    if Lighting:FindFirstChild("HealthDesaturation") then
+        Lighting.HealthDesaturation.Enabled = not State.hideInjury
+    end
+end
+
+local function handleDisableBlindnessFunc()
+    for i, v in Lighting:QueryDescendants("#BlindnessBlur BlurEffect") do
+        v.Enabled = not State.disableBlindness
+    end
+end
+
+local function handleDeleteRagdollsFunc()
+    if State.deleteRagdolls and RagdollsFolder then
+        RagdollsFolder:ClearAllChildren()
+    end
+end
+
+local function handleExtendedFOVFunc()
+    Camera.FieldOfView = State.extendedFOV
+end
+
+local function handleExtendedZoomFunc()
+    LocalPlayer.CameraMaxZoomDistance = game:GetService("StarterPlayer").CameraMaxZoomDistance + (State.extendedZoom * 0.25)
+end
+
+local function handleShowChatFunc()
+    local TextChatService = game:GetService("TextChatService")
+    if TextChatService:FindFirstChildOfClass("ChatWindowConfiguration") then
+        TextChatService:FindFirstChildOfClass("ChatWindowConfiguration").Enabled = State.showChat
+    end
+end
+
+LocalPlayer.CharacterAdded:Connect(function(c)
+    task.wait(0.6)
+    LocalCharacter = c
+    LocalHumanoid = c:FindFirstChildOfClass("Humanoid")
+    LocalRoot = c:FindFirstChild("HumanoidRootPart")
+    LocalHead = c:FindFirstChild("Head")
+    SpeedMultipliers = c:FindFirstChild("SpeedMultipliers")
+    if LocalHumanoid then
+        LocalHumanoid.WalkSpeed = State.walkSpeed
+        LocalHumanoid.UseJumpPower = true
+        LocalHumanoid.JumpPower = State.jumpPower
+        LocalHumanoid.HipHeight = State.hipHeight
+    end
+    Camera.FieldOfView = State.fovValue
+    if State.flying then
+        flyStop()
+        task.wait(0.4)
+        flyStart()
+    end
+    if State.disableKillerWalls then
+        task.delay(2, HandleDisableKillerWalls, true)
+    end
+end)
+
+local ThreadManager = {Threads = {}}
+function ThreadManager:Start(Name, Function, Interval)
+    if ThreadManager.Threads[Name] then return end
+    ThreadManager.Threads[Name] = task.spawn(function()
+        while true do
+            Function()
+            task.wait(Interval)
+        end
+    end)
+end
+
+ThreadManager:Start("AutoGenerator", autoGeneratorFunc, 0.1)
+ThreadManager:Start("AutoEscape", autoEscapeFunc, 0.5)
+ThreadManager:Start("AutoDisarm", autoDisarmFunc, 0.1)
+ThreadManager:Start("AutoPickup", autoPickupFunc, 0.1)
+ThreadManager:Start("ESPThread", espThreadFunc, 0.1)
+
+if KillersFolder then
+    KillersFolder.ChildAdded:Connect(function(Child)
+        task.wait(0.5)
+        handleKillerAutoBlock(Child)
+    end)
+    for i, Killer in KillersFolder:GetChildren() do
+        task.spawn(function()
+            handleKillerAutoBlock(Killer)
+        end)
+    end
+end
+
+if InGame then
+    InGame.ChildAdded:Connect(function(Child)
+        task.wait(0.02)
+        if Child:IsA("Folder") and Child.Name:find("JohnDoeTrail") then
+            handleDisableToxicTrailsFunc()
+        elseif Child:IsA("Folder") and Child.Name:find("Shadows") then
+            handleDisableFootprintsFunc()
+        elseif Child.Name == "SpikeCollision" then
+            task.delay(3.5, handleSmallerSpikesFunc)
+        end
+        if Child.Name:lower() == "007n7" then
+            Handle007n7NPC(State.disable007n7NPC)
+        end
+    end)
+end
+
+if KillersFolder then
+    KillersFolder.ChildAdded:Connect(function(Child)
+        task.wait(0.5)
+        HandleNoliNPC(State.disableNoliNPC)
+    end)
+end
+
+Lighting.ChildAdded:Connect(function(Child)
+    if Child.Name == "HealthDesaturation" then
+        Child.Enabled = not State.hideInjury
+    end
+    if Child.Name == "BlindnessBlur" and Child:IsA("BlurEffect") then
+        Child.Enabled = not State.disableBlindness
+    end
+end)
+
+LocalPlayer.Idled:Connect(function()
+    if State.antiAfk then
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+    end
+end)
+
+TeleportSound = Instance.new("Sound")
+TeleportSound.Name = "TeleportSound"
+TeleportSound.SoundId = "rbxassetid://130359426691991"
+TeleportSound.Parent = CoreGui
+TeleportSound.Volume = 0.001
+TeleportSound:Play()
+
+local KeybindList = Library:KeybindList("LostFrame - Keybinds")
+
+local Window = Library:Window({
+    Name = "LostFrame",
+    SubName = "by Akira",
+    Logo = "12020959262762131",
+})
+
+Window:Category("Main")
+
+local AutomationPage = Window:Page({Name = "Automation", Icon = "Automation", Columns = 2})
+
+local AutoGenSec = AutomationPage:Section({Name = "Auto Generator", Description = "Auto Completes Generators", Side = 1})
+local autoGenTog = AutoGenSec:Toggle({Name = "Enable Auto Generator", Flag = "AutoGenerator", Default = false, Callback = function(v) State.autoGenerator = v end})
+autoGenTog:Keybind({Default = Enum.KeyCode.G})
+AutoGenSec:Slider({Name = "Cooldown", Flag = "GenCooldown", Min = 1.5, Max = 8, Default = 3, Suffix = "s", Decimals = 0.25, Callback = function(v) end})
+AutoGenSec:Toggle({Name = "Speed Up When Nobodys Near", Flag = "SpeedUpCooldown", Default = false, Callback = function(v) end})
+
+local AutoEscapeSec = AutomationPage:Section({Name = "Auto Escape", Description = "Escape Nosferatu's Hook", Side = 2})
+local autoEscTog = AutoEscapeSec:Toggle({Name = "Enable Auto Escape", Flag = "AutoEscape", Default = false, Callback = function(v) State.autoEscape = v end})
+autoEscTog:Keybind({Default = Enum.KeyCode.H})
+AutoEscapeSec:Slider({Name = "Escape Cooldown", Flag = "EscapeCooldown", Min = 0.2, Max = 1.2, Default = 0.5, Suffix = "s", Decimals = 0.1, Callback = function(v) end})
+
+local AutoPickupSec = AutomationPage:Section({Name = "Auto Pickup", Description = "Auto-Picks up Items", Side = 1})
+AutoPickupSec:Toggle({Name = "Enable Auto Pickup", Flag = "AutoPickup", Default = false, Callback = function(v) State.autoPickup = v end})
+
+local AutoDisarmSec = AutomationPage:Section({Name = "Auto Disarm", Description = "Disarms Azure's Traps", Side = 2})
+local autoDisTog = AutoDisarmSec:Toggle({Name = "Enable Auto Disarm", Flag = "AutoDisarm", Default = false, Callback = function(v) State.autoDisarm = v end})
+autoDisTog:Keybind({Default = Enum.KeyCode.B})
+
+local FeaturesPage = Window:Page({Name = "Features", Icon = "Features", Columns = 2})
+
+local InvincibleSec = FeaturesPage:Section({Name = "Invincible", Description = "Invisible & god mode", Side = 1})
+local invTog = InvincibleSec:Toggle({Name = "Enable Invincible", Flag = "Invincible", Default = false, Callback = function(v) 
+    State.invincible = v
+    if v then GoUnder(true) else GoUnder(false) end
+end})
+invTog:Keybind({Default = Enum.KeyCode.V})
+
+local AntiSlowSec = FeaturesPage:Section({Name = "Anti Slowness", Description = "Removes Slowness Effects", Side = 2})
+AntiSlowSec:Toggle({Name = "Enable Anti Slowness", Flag = "AntiSlowness", Default = false, Callback = function(v) 
+    State.antiSlowness = v
+    if v and SpeedMultipliers then
+        for i, Child in SpeedMultipliers:GetChildren() do
+            if Child.Name ~= "Sprinting" then
+                if Child.Name == "DirectionalMovement" or Child.Name == "FixingGenerator" or Child.Name:upper() == "ENRAGED" then
+                    if Child.Value < 1 then Child.Value = 1 end
+                elseif Child.Value > 0.05 and Child.Value < 1 then
+                    Child:Destroy()
+                end
+            end
+        end
+    end
+end})
+
+local AnimSec = FeaturesPage:Section({Name = "Animation Changer", Description = "Override animations", Side = 1})
+AnimSec:Dropdown({Name = "Animation", Flag = "AnimationChanger", Items = {"Original", "Jason", "Slasher", "c00lkidd", "John Doe", "Noli", "1x1x1x1", "Nosferatu", "Azure", "Dusekkar", "Herobrine", "Default Roblox"}, Default = "Original", Callback = function(v) State.animationChanger = v end})
+
+local StaminaSec = FeaturesPage:Section({Name = "Stamina Preset", Description = "Select Stamina Preset", Side = 2})
+StaminaSec:Dropdown({Name = "Preset", Flag = "StaminaPreset", Items = {"Original", "Realistic", "Semi-Realistic", "Infinite"}, Default = "Original", Callback = function(v) State.staminaPreset = v end})
+
+local KillerWallsSec = FeaturesPage:Section({Name = "Killer Walls", Description = "Disables Thin Killer Walls", Side = 1})
+KillerWallsSec:Toggle({Name = "Disable Killer Walls", Flag = "DisableKillerWalls", Default = false, Callback = function(v) 
+    State.disableKillerWalls = v
+    HandleDisableKillerWalls(v)
+end})
+
+local JumpSec = FeaturesPage:Section({Name = "Jumping", Description = "Enables Jumping", Side = 2})
+JumpSec:Toggle({Name = "Enable Jumping", Flag = "EnableJumping", Default = false, Callback = function(v) 
+    State.enableJumping = v
+    HandleAllowJumping(v)
+end})
+
+local AutoBlockSec = FeaturesPage:Section({Name = "Guest1337 Auto Block", Description = "Auto block ability", Side = 1})
+local abTog = AutoBlockSec:Toggle({Name = "Enable Auto Block", Flag = "AutoBlock", Default = false, Callback = function(v) State.autoBlock = v end})
+abTog:Keybind({Default = Enum.KeyCode.K})
+
+local NoliCtrlSec = FeaturesPage:Section({Name = "Better Void Rush", Description = "Better Void Rush control", Side = 2})
+NoliCtrlSec:Toggle({Name = "Enable Better Void Rush", Flag = "NoliControl", Default = false, Callback = function(v) State.noliControl = v end})
+
+local VisualsPage = Window:Page({Name = "Visuals", Icon = "Visuals", Columns = 2})
+
+local ESPSec = VisualsPage:Section({Name = "ESP Settings", Description = "Track through walls", Side = 1})
+local espTog = ESPSec:Toggle({Name = "Enable ESP", Flag = "ESP", Default = false, Callback = function(v) 
+    State.espEnabled = v
+    setESP(v)
+end})
+espTog:Keybind({Default = Enum.KeyCode.E})
+ESPSec:Toggle({Name = "Show Text", Flag = "ShowText", Default = true, Callback = function(v) end})
+
+local NoliNPCSec = VisualsPage:Section({Name = "Noli NPC", Description = "Disables Noli's NPC", Side = 2})
+NoliNPCSec:Toggle({Name = "Disable Noli's NPC", Flag = "DisableNoliNPC", Default = false, Callback = function(v) 
+    State.disableNoliNPC = v
+    HandleNoliNPC(v)
+end})
+
+local KillersESPSec = VisualsPage:Section({Name = "Killers ESP", Description = "ESP for killer(s)", Side = 1})
+KillersESPSec:Toggle({Name = "Killer(s) ESP", Flag = "KillersESP", Default = false, Callback = function(v) State.killersESP = v end})
+KillersESPSec:Dropdown({Name = "Color", Flag = "KillersColor", Items = {"Red", "Orange", "Purple", "Gold"}, Default = "Red", Callback = function(v) end})
+
+local N7NPCSec = VisualsPage:Section({Name = "007n7 NPC", Description = "Disables 007n7's NPC", Side = 2})
+N7NPCSec:Toggle({Name = "Disable 007n7's NPC", Flag = "Disable007n7NPC", Default = false, Callback = function(v) 
+    State.disable007n7NPC = v
+    Handle007n7NPC(v)
+end})
+
+local SurvivorsESPSec = VisualsPage:Section({Name = "Survivors ESP", Description = "ESP for survivor(s)", Side = 1})
+SurvivorsESPSec:Toggle({Name = "Survivor(s) ESP", Flag = "SurvivorsESP", Default = false, Callback = function(v) State.survivorsESP = v end})
+SurvivorsESPSec:Dropdown({Name = "Color", Flag = "SurvivorsColor", Items = {"Green", "Orange", "Purple", "Gold"}, Default = "Green", Callback = function(v) end})
+
+local GenESPSec = VisualsPage:Section({Name = "Generators ESP", Description = "ESP for generators", Side = 2})
+GenESPSec:Toggle({Name = "Generator(s) ESP", Flag = "GeneratorsESP", Default = false, Callback = function(v) State.generatorsESP = v end})
+GenESPSec:Dropdown({Name = "Color", Flag = "GeneratorsColor", Items = {"Cyan", "Blue", "Green", "Orange", "Purple", "Gold"}, Default = "Cyan", Callback = function(v) end})
+GenESPSec:Toggle({Name = "Hide Completed", Flag = "GeneratorsCheck", Default = true, Callback = function(v) State.generatorsCheck = v end})
+
+local ItemsESPSec = VisualsPage:Section({Name = "Items ESP", Description = "ESP for items", Side = 1})
+ItemsESPSec:Toggle({Name = "Item(s) ESP", Flag = "ItemsESP", Default = false, Callback = function(v) State.itemsESP = v end})
+ItemsESPSec:Dropdown({Name = "Color", Flag = "ItemsColor", Items = {"Gold", "Cyan", "Purple", "White"}, Default = "Gold", Callback = function(v) end})
+
+local MovementPage = Window:Page({Name = "Movement", Icon = "Movement", Columns = 2})
+
+local FlySec = MovementPage:Section({Name = "Fly", Description = "Free flight control", Side = 1})
+local flyTog = FlySec:Toggle({Name = "Enable Fly", Flag = "Fly", Default = false, Callback = function(v) if v then flyStart() else flyStop() end end})
+flyTog:Keybind({Default = Enum.KeyCode.F})
+FlySec:Slider({Name = "Fly Speed", Flag = "FlySpeed", Min = 10, Max = 500, Default = 55, Suffix = " studs/s", Callback = function(v) State.flySpeed = v end})
+
+local SpeedSec = MovementPage:Section({Name = "Speed and Jump", Description = "Movement stats", Side = 2})
+SpeedSec:Slider({Name = "Walk Speed", Flag = "WalkSpeed", Min = 16, Max = 500, Default = 16, Callback = function(v) applyWalkSpeed(v) end})
+SpeedSec:Slider({Name = "Jump Power", Flag = "JumpPower", Min = 50, Max = 500, Default = 50, Callback = function(v) applyJumpPower(v) end})
+SpeedSec:Slider({Name = "Hip Height", Flag = "HipHeight", Min = 0, Max = 50, Default = 0, Callback = function(v) applyHipHeight(v) end})
+
+local NoclipSec = MovementPage:Section({Name = "Noclip", Description = "Walk through walls", Side = 1})
+local noclipTog = NoclipSec:Toggle({Name = "Enable Noclip", Flag = "Noclip", Default = false, Callback = function(v) if v then noclipStart() else noclipStop() end end})
+noclipTog:Keybind({Default = Enum.KeyCode.N})
+
+local InfJumpSec = MovementPage:Section({Name = "Infinite Jump", Description = "Unlimited jumps", Side = 2})
+local infTog = InfJumpSec:Toggle({Name = "Enable", Flag = "InfJump", Default = false, Callback = function(v) State.infJump = v end})
+infTog:Keybind({Default = Enum.KeyCode.J})
+
+local MiscPage = Window:Page({Name = "Miscellaneous", Icon = "Misc", Columns = 2})
+
+local FOVSec = MiscPage:Section({Name = "Extended FOV", Description = "Extended Field of View", Side = 1})
+FOVSec:Slider({Name = "FOV", Flag = "ExtendedFOV", Min = 10, Max = 120, Default = 70, Step = 5, Callback = function(v) 
+    State.extendedFOV = v
+    handleExtendedFOVFunc()
+end})
+
+local InjurySec = MiscPage:Section({Name = "Hide Injury", Description = "Hides injured screen", Side = 2})
+InjurySec:Toggle({Name = "Hide Injured UI/Effects", Flag = "HideInjury", Default = true, Callback = function(v) 
+    State.hideInjury = v
+    handleHideInjuryFunc()
+end})
+
+local ZoomSec = MiscPage:Section({Name = "Extended Zoom", Description = "Extended Zoom Distance", Side = 1})
+ZoomSec:Slider({Name = "Zoom Distance", Flag = "ExtendedZoom", Min = 0, Max = 100, Default = 10, Step = 5, Callback = function(v) 
+    State.extendedZoom = v
+    handleExtendedZoomFunc()
+end})
+
+local BlindSec = MiscPage:Section({Name = "Disable Blindness", Description = "Disables blindness effect", Side = 2})
+BlindSec:Toggle({Name = "Disable Blindness", Flag = "DisableBlindness", Default = true, Callback = function(v) 
+    State.disableBlindness = v
+    handleDisableBlindnessFunc()
+end})
+
+local ChatSec = MiscPage:Section({Name = "Show Chat", Description = "Shows Full Chat in Round", Side = 1})
+ChatSec:Toggle({Name = "Enable Show Chat", Flag = "ShowChat", Default = false, Callback = function(v) 
+    State.showChat = v
+    handleShowChatFunc()
+end})
+
+local RagdollSec = MiscPage:Section({Name = "Delete Ragdolls", Description = "Deletes ALL Ragdolls", Side = 2})
+RagdollSec:Toggle({Name = "Delete All Ragdolls", Flag = "DeleteRagdolls", Default = false, Callback = function(v) 
+    State.deleteRagdolls = v
+    handleDeleteRagdollsFunc()
+end})
+
+local FullbrightSec = MiscPage:Section({Name = "Fullbright", Description = "Map brightness", Side = 1})
+FullbrightSec:Toggle({Name = "Enable Fullbright", Flag = "Fullbright", Default = false, Callback = function(v) if v then fullbrightOn() else fullbrightOff() end end})
+
+local PlayerPage = Window:Page({Name = "Player", Icon = "Player", Columns = 2})
+
+local UtilSec = PlayerPage:Section({Name = "Utilities", Description = "Player tools", Side = 1})
+UtilSec:Toggle({Name = "Anti-AFK", Flag = "AntiAfk", Default = false, Callback = function(v) setAntiAfk(v) end})
+UtilSec:Toggle({Name = "Click Teleport", Flag = "ClickTp", Default = false, Callback = function(v) setClickTp(v) end})
+UtilSec:Button({Name = "Give Teleport Tool", Callback = function() giveTeleportTool() end})
+UtilSec:Button({Name = "Reset Character", Callback = function() killCharacter() end})
+
+local MiscSec2 = PlayerPage:Section({Name = "Misc", Description = "Extra options", Side = 2})
+MiscSec2:Button({Name = "Rejoin Server", Callback = function()
+    game:GetService("TeleportService"):Teleport(game.PlaceId, LocalPlayer)
+end})
+MiscSec2:Button({Name = "Copy YouTube", Callback = function()
+    if setclipboard then
+        setclipboard("https://www.youtube.com/channel/UCOZeS9cojYGIBveAgSNSTDA")
+    end
+    Library:Notification({Title = "Copied!", Description = "YouTube link copied to clipboard.", Duration = 3})
+end})
+
+Window:Category("System")
+Library:CreateSettingsPage(Window)
+
+Window:Init()
+
+Library:Notification({
+    Title = "LostFrame",
+    Description = "Loaded. Press RightShift to toggle menu.",
+    Duration = 5,
+})
+
+ColoredPrint("LostFrame has loaded successfully", "success", Color3.fromRGB(0, 200, 125))
+
+task.spawn(function()
+    pcall(function()
+        if setclipboard then
+            setclipboard("https://www.youtube.com/channel/UCOZeS9cojYGIBveAgSNSTDA")
+        end
+    end)
+
+    local TweenService = game:GetService("TweenService")
+    local Lighting = game:GetService("Lighting")
+
+    local IntroSound = Instance.new("Sound")
+    IntroSound.SoundId = "rbxassetid://6895086663"
+    IntroSound.Volume = 1
+    IntroSound.Parent = workspace
+    IntroSound:Play()
+
+    local BlurEffect = Instance.new("BlurEffect")
+    BlurEffect.Size = 0
+    BlurEffect.Parent = Lighting
+
+    local IntroGui = Instance.new("ScreenGui")
+    IntroGui.Name = "AkiraIntro"
+    IntroGui.IgnoreGuiInset = true
+    IntroGui.DisplayOrder = 9999
+    IntroGui.ResetOnSpawn = false
+    IntroGui.Parent = (gethui and gethui()) or CoreGui
+
+    local IntroFrame = Instance.new("Frame")
+    IntroFrame.Size = UDim2.new(1, 0, 1, 0)
+    IntroFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+    IntroFrame.BackgroundTransparency = 1
+    IntroFrame.Parent = IntroGui
+
+    local IntroText = Instance.new("TextLabel")
+    IntroText.BackgroundTransparency = 1
+    IntroText.Size = UDim2.new(1, 0, 1, 0)
+    IntroText.Font = Enum.Font.GothamBold
+    IntroText.TextColor3 = Color3.fromRGB(255, 255, 255)
+    IntroText.TextStrokeTransparency = 0.8
+    IntroText.TextSize = 50
+    IntroText.TextTransparency = 1
+    IntroText.Text = "Made by Akira"
+    IntroText.Parent = IntroFrame
+
+    local tweenInfo = TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+
+    local fadeBg = TweenService:Create(IntroFrame, tweenInfo, {BackgroundTransparency = 0.1})
+    local fadeIn = TweenService:Create(IntroText, tweenInfo, {TextTransparency = 0})
+    local fadeBlur = TweenService:Create(BlurEffect, tweenInfo, {Size = 24})
+    
+    fadeBg:Play()
+    fadeIn:Play()
+    fadeBlur:Play()
+    fadeIn.Completed:Wait()
+
+    task.wait(2.5)
+
+    local fadeOutBg = TweenService:Create(IntroFrame, tweenInfo, {BackgroundTransparency = 1})
+    local fadeOut = TweenService:Create(IntroText, tweenInfo, {TextTransparency = 1})
+    local fadeOutBlur = TweenService:Create(BlurEffect, tweenInfo, {Size = 0})
+    
+    fadeOutBg:Play()
+    fadeOut:Play()
+    fadeOutBlur:Play()
+    fadeOut.Completed:Wait()
+
+    IntroGui:Destroy()
+    BlurEffect:Destroy()
+    IntroSound:Destroy()
+    
+    Library:Notification({
+        Title = "YouTube link copied!",
+        Description = "Link copied to clipboard successfully.",
+        Duration = 4
+    })
+end)
